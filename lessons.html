@@ -527,6 +527,19 @@
           [0xffd0, "p: 0xfff0"],
         ]);
 
+      const HEAP_MAIN = (pointer, reading, kind) =>
+        frame("main", kind, [
+          [0xfff8, START],
+          [0xfff0, "s: " + pointer],
+          [0xffe8, "reading: " + reading],
+          [0xffe0, ""],
+        ]);
+      const HEAP_MAKE = (pointer, kind) =>
+        frame("make_sensor", kind, [
+          [0xffd8, "return to: 0x1190"],
+          [0xffd0, "p: " + pointer],
+        ]);
+
       const COUNTER_SRC = (decl) => String.raw`#include <stdio.h>
 
 int next_count(int step)
@@ -1708,6 +1721,127 @@ lldb ./sensors`,
             ["finish\np sensors[0]\np sensors[1]\ncontinue", "Returns to main, compares the elements, then finishes.", "The first element remains {1, 42}; the second has reading 11. The process exits with status 11."],
           ],
         },
+        {
+          id: "heap",
+          tab: "Heap and lifetime",
+          r3: "rax",
+          title: "heap_sensor.c",
+          regionName: "heap",
+          src: String.raw`#include <stdlib.h>
+
+struct Sensor {
+    char ready;
+    int reading;
+};
+
+struct Sensor *make_sensor(void)
+{
+    struct Sensor *p = malloc(sizeof *p);
+    if (p == NULL) return NULL;
+    p->ready = 1;
+    p->reading = 42;
+    return p;
+}
+
+int main(void)
+{
+    struct Sensor *s = make_sensor();
+    if (s == NULL) return 1;
+    int reading = s->reading;
+    free(s);
+    return reading;
+}`,
+          codeAddr: [null, null, null, null, null, null, null, null, 0x1140, 0x1144, 0x1150, 0x1158, 0x1160, 0x1168, 0x116c, null, null, 0x1170, 0x1174, 0x1190, 0x1198, 0x11a0, 0x11a8, 0x11ac],
+          build: String.raw`cc -std=c11 -Wall -Wextra -g -O0 heap_sensor.c -o heap_sensor
+./heap_sensor
+echo $?          # 42 if allocation succeeded; 1 if it failed
+lldb ./heap_sensor`,
+          steps: [
+            {
+              pc: null,
+              where: "startup code",
+              note: "PC: startup code, not our program yet",
+              sp: ["startup", 0x10000],
+              stat: [],
+              cap: "This program creates a Sensor with `malloc`, returns its address from a function, and later releases it with `free`. We'll follow the successful allocation path; both functions check for allocation failure.",
+            },
+            {
+              pc: 19,
+              sp: ["main", 0xffe0],
+              frames: [HEAP_MAIN("not set", "not set", "active")],
+              cap: "Startup calls main. Its frame has a slot for the pointer `s` and a separate slot for the integer `reading`. No Sensor object has been allocated yet.",
+            },
+            {
+              pc: 10,
+              sp: ["make_sensor", 0xffd0],
+              frames: [HEAP_MAIN("not set", "not set", "caller"), HEAP_MAKE("not set", "active")],
+              cap: "`make_sensor()` gets its own frame. Its local `p` is a pointer, not the Sensor itself. The call to `malloc` asks for enough space for the object that `p` points to; `sizeof` does not dereference `p` here.",
+            },
+            {
+              pc: 11,
+              r3: ["0x7000", "malloc result"],
+              frames: [HEAP_MAIN("not set", "not set", "caller"), HEAP_MAKE("0x7000", "active")],
+              stat: [[0x7000, "not initialized"]],
+              arrow: [0xffd0, 0x7000],
+              cap: "In this run `malloc` succeeds and returns 0x7000, an illustrative heap address. `p` holds that address. The allocated bytes are not initialized yet. If `malloc` returns NULL instead, line 11 returns NULL without accessing the object.",
+            },
+            {
+              pc: 12,
+              cap: "The NULL check passes, so execution reaches the field assignments. The heap allocation is separate from the pointer slot in make_sensor's stack frame.",
+            },
+            {
+              pc: 13,
+              stat: [[0x7000, "1 | pad | unset"]],
+              cap: "`p->ready = 1` writes to the object on the heap. Its reading field has not been initialized yet.",
+            },
+            {
+              pc: 14,
+              stat: [[0x7000, "1 | pad | 42"]],
+              cap: "`p->reading = 42` initializes the other field. As before, this example layout has padding between ready and reading; the exact layout depends on the build.",
+            },
+            {
+              pc: 20,
+              sp: ["main", 0xffe0],
+              r3: ["0x7000", "return value"],
+              frames: [HEAP_MAIN("0x7000", "not set", "active"), HEAP_MAKE("0x7000", "ghost")],
+              arrow: [0xfff0, 0x7000],
+              cap: "The function returns the address, which main stores in `s`. The make_sensor frame is gone, including its local pointer `p`, but the allocated Sensor is still alive on the heap. Returning the address of a local Sensor instead would leave a dangling pointer.",
+            },
+            {
+              pc: 21,
+              cap: "Main checks `s` for NULL before using it. If allocation failed, it returns 1 instead of dereferencing NULL.",
+            },
+            {
+              pc: 22,
+              frames: [HEAP_MAIN("0x7000", "42", "active"), HEAP_MAKE("0x7000", "ghost")],
+              cap: "`s->reading` reads 42 from the live Sensor and copies it into main's local integer `reading`.",
+            },
+            {
+              pc: 23,
+              frames: [HEAP_MAIN("dangling", "42", "active"), HEAP_MAKE("0x7000", "ghost")],
+              stat: [],
+              arrow: null,
+              cap: "`free(s)` ends the allocation's lifetime. `s` is now dangling and must not be used to access the object. The separate integer `reading` still holds its copy, 42; freeing the allocation does not clear the pointer slot or guarantee the old bytes are erased.",
+            },
+            {
+              pc: null,
+              where: "startup code",
+              note: "PC: back in the startup code",
+              sp: ["startup", 0x10000],
+              frames: [HEAP_MAIN("dangling", "42", "ghost"), HEAP_MAKE("0x7000", "ghost")],
+              exit: 42,
+              cap: "Main returns its saved integer and its frame ends. The heap allocation has already been freed. Heap objects can outlive the function that allocated them, but they still need an owner responsible for releasing them.",
+            },
+          ],
+          sessNote: "Follow the successful allocation. Actual addresses vary; do not dereference the pointer after free.",
+          lldb: [
+            ["breakpoint set --file heap_sensor.c --line 11\nbreakpoint set --file heap_sensor.c --line 20\nrun", "Stops after malloc, then after make_sensor returns.", "At line 11, p contains the result of malloc."],
+            ["p p\np &p", "Compare the allocated address with the address of the local pointer.", "If allocation succeeded, p points to the allocation; &p is in make_sensor's frame. The object is not initialized yet."],
+            ["continue\np s\np *s", "Returns to main and inspects the Sensor.", "On success, s holds the same allocation address and the fields are 1 and 42."],
+            ["next\nnext\np reading", "Runs the NULL check and copies the field to reading.", "On success, reading is 42 and execution is at free(s)."],
+            ["next\np reading\ncontinue", "Frees the Sensor, checks the independent integer, and finishes.", "reading is still 42; the process exits with status 42. Do not inspect *s after free."],
+          ],
+        },
       ];
 
       /* ---------- Preparing the data ---------- */
@@ -1788,7 +1922,7 @@ lldb ./sensors`,
             });
           });
           if (s.arrow) {
-            const liveSlots = s.frames.filter((f) => f.kind !== "ghost").flatMap((f) => f.rows.map((r) => r[0]));
+            const liveSlots = s.frames.filter((f) => f.kind !== "ghost").flatMap((f) => f.rows.map((r) => r[0])).concat(s.stat.map(([a]) => a));
             s.arrow.forEach(
               (a) => liveSlots.includes(a) || warn(k, `the arrow ends at ${hex(a)}, which isn't a slot of a live frame`),
             );
@@ -1875,7 +2009,7 @@ lldb ./sensors`,
           ["active", "active frame"],
           ["caller", "caller frame"],
           ["lib", "library frame"],
-          ["static", "static data"],
+          ["static", d.regionName || "static data"],
           ["ghost", "popped", "(bytes remain)"],
         ].filter(([kind]) => d.kinds.has(kind));
         if (narrow) {
@@ -2077,7 +2211,11 @@ lldb ./sensors`,
             { class: "th", x: WX + 10, y: rowY(sp) + ROW_H / 2, "dominant-baseline": "central", style: "font-size:12px" },
             "SP ▸",
           );
-        if (s.arrow) drawPointer(rowY(s.arrow[0]) + ROW_H / 2, rowY(s.arrow[1]) + ROW_H / 2);
+        if (s.arrow) {
+          const targetIndex = s.stat.findIndex(([a]) => a === s.arrow[1]);
+          const targetY = targetIndex < 0 ? rowY(s.arrow[1]) : staticY0 + targetIndex * ROW_H;
+          drawPointer(rowY(s.arrow[0]) + ROW_H / 2, targetY + ROW_H / 2);
+        }
         const freeRow = Math.max(rowY(lowest) + ROW_H * 3, ROW_Y0 + ROW_H * 6);
         if (freeRow < rulerEnd)
           el(
@@ -2094,12 +2232,16 @@ lldb ./sensors`,
             "⋮",
           );
           s.stat.forEach(([a], k) => addrLabel(a, staticY0 + k * ROW_H));
-          drawBlock(
-            "static data",
-            "static",
-            s.stat.map(([, label], k) => [staticY0 + k * ROW_H, label]),
-            d.statScope && [d.statScope, "can use it"],
-          );
+          if (s.stat.length) {
+            drawBlock(
+              d.regionName || "static data",
+              "static",
+              s.stat.map(([, label], k) => [staticY0 + k * ROW_H, label]),
+              d.statScope && [d.statScope, "can use it"],
+            );
+          } else if (d.regionName) {
+            el("text", { class: "ts", x: WX + 98, y: staticY0 + ROW_H / 2, "dominant-baseline": "central" }, "heap: no live allocation");
+          }
         }
 
         // Stored program with an address column. Long listings get tighter line spacing so they fit.
