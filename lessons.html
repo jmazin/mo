@@ -1590,11 +1590,12 @@ lldb ./pointer`,
       /* ---------- Rendering ---------- */
       const NS = "http://www.w3.org/2000/svg";
       const svg = document.getElementById("dia");
+      let root = svg; // where el() puts elements that don't name a parent
       function el(tag, attrs, text, parent) {
         const e = document.createElementNS(NS, tag);
         for (const k in attrs) e.setAttribute(k, attrs[k]);
         if (text != null) e.textContent = text;
-        (parent || svg).appendChild(e);
+        (parent || root).appendChild(e);
         return e;
       }
       function group(cls, parent, extra) {
@@ -1671,9 +1672,21 @@ lldb ./pointer`,
       const rulerRows = (d) => (d.hasStatic ? 10 : 16);
       const WX = 186,
         WW = 350; // working data box: left edge, width
-      const PX = WX + WW + 20,
-        PW = 384; // stored program box: left edge, width
-      const VIEW_W = PX + PW + 20;
+      const PX = WX + WW + 20; // stored program box: left edge
+      // Wide screens: processor, working data and stored program side by side. Narrow screens: three rows, so the
+      // diagram is only as wide as the working data box and its text scales up: processor with the legend beside it,
+      // then working data, then the stored program. NARROW_DY: how far each of the lower rows moves down.
+      const narrowQuery = window.matchMedia("(max-width: 640px)");
+      const NARROW_DY = { work: 190, prog: 580 };
+      let narrow = false,
+        PW = 384; // stored program box: width
+      function setLayout() {
+        narrow = narrowQuery.matches;
+        PW = narrow ? 380 : 384; // narrow: room for the longest code line
+        const w = narrow ? PW + 40 : PX + PW + 20,
+          h = narrow ? 400 + NARROW_DY.prog : 400;
+        svg.setAttribute("viewBox", `0 40 ${w} ${h}`);
+      }
 
       // A frame or the static data: a box over its rows, a label in each row, and a bracket with the name beside it.
       // items: [y, label] per row, top first.
@@ -1754,21 +1767,25 @@ lldb ./pointer`,
 
       function drawRuler(d, s) {
         svg.textContent = "";
+        root = svg;
         drawProcessor(d, s, 20, 150);
+        root = group("", null, narrow ? { transform: "translate(170 -196)" } : {});
         drawLegend(d);
+        root = group("", svg, narrow ? { transform: `translate(${20 - WX} ${NARROW_DY.work})` } : {});
 
         // Working data as a column of addresses
         let g = group("c-coral");
-        el("rect", { x: WX, y: 50, width: WW, height: 380, rx: 12, "stroke-width": 0.5 }, null, g);
+        const ww = narrow ? PW : WW; // narrow: as wide as the stored program row below it
+        el("rect", { x: WX, y: 50, width: ww, height: 380, rx: 12, "stroke-width": 0.5 }, null, g);
         el(
           "text",
-          { class: "th", x: WX + WW / 2, y: 66, "text-anchor": "middle", "dominant-baseline": "central" },
+          { class: "th", x: WX + ww / 2, y: 66, "text-anchor": "middle", "dominant-baseline": "central" },
           "p1 working data",
           g,
         );
         el(
           "text",
-          { class: "ts", x: WX + WW / 2, y: 84, "text-anchor": "middle", "dominant-baseline": "central" },
+          { class: "ts", x: WX + ww / 2, y: 84, "text-anchor": "middle", "dominant-baseline": "central" },
           "stack: high addresses at the top",
           g,
         );
@@ -1831,7 +1848,8 @@ lldb ./pointer`,
         }
 
         // Stored program with an address column. Long listings get tighter line spacing so they fit.
-        g = group("c-amber");
+        root = svg;
+        g = group("c-amber", null, narrow ? { transform: `translate(${20 - PX} ${NARROW_DY.prog})` } : {});
         el("rect", { x: PX, y: 50, width: PW, height: 380, rx: 12, "stroke-width": 0.5 }, null, g);
         const Y0 = 112,
           STEP = Math.min(20, Math.floor(284 / Math.max(1, d.code.length - 1)));
@@ -1937,7 +1955,11 @@ lldb ./pointer`,
         if (d.hasStatic) d.kinds.add("static");
         validate(d);
       });
-      svg.setAttribute("viewBox", `0 40 ${VIEW_W} 400`);
+      setLayout();
+      narrowQuery.addEventListener("change", () => {
+        setLayout();
+        go(i);
+      });
 
       let d,
         i = 0;
