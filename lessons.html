@@ -68,6 +68,24 @@
         cursor: pointer;
         font-size: 13px;
       }
+      /* Phones: tabs in one line that scrolls sideways, and Back/Next pinned to the bottom of the screen */
+      @media (max-width: 640px) {
+        #tabs {
+          flex-wrap: nowrap;
+          overflow-x: auto;
+          padding-bottom: 4px;
+        }
+        #tabs .nb {
+          flex: none;
+        }
+        #nav {
+          position: sticky;
+          bottom: 0;
+          z-index: 1;
+          padding: 8px 0;
+          background: var(--surface);
+        }
+      }
       .nb:disabled {
         opacity: 0.4;
         cursor: default;
@@ -325,7 +343,7 @@
         aria-label="Processor registers, p1 working data with stack frames, and the stored program"
       ></svg>
 
-      <div class="row" style="margin-top: 8px">
+      <div class="row" id="nav" style="margin-top: 8px">
         <button class="nb" id="prev">Back</button>
         <button class="nb" id="next">Next</button>
         <span id="ctr"></span>
@@ -1628,20 +1646,28 @@ lldb ./pointer`,
           s.r3,
         ];
         const g = group("c-blue");
-        el("rect", { x, y: 50, width: w, height: 180, rx: 12, "stroke-width": 0.5 }, null, g);
-        el("text", { class: "th", x: x + w / 2, y: 68, "text-anchor": "middle", "dominant-baseline": "central" }, "processor", g);
+        // Narrow: one strip, title above three registers side by side. Wide: a column of three.
+        const bw = narrow ? (w - 28) / 3 : w - 16;
+        el("rect", { x, y: 50, width: w, height: narrow ? 74 : 180, rx: 12, "stroke-width": 0.5 }, null, g);
+        el(
+          "text",
+          { class: "th", x: x + w / 2, y: narrow ? 63 : 68, "text-anchor": "middle", "dominant-baseline": "central" },
+          "processor",
+          g,
+        );
         ["PC (rip)", "SP (rsp)", d.r3].forEach((label, k) => {
-          const y = 84 + k * 46;
-          el("rect", { class: "box", x: x + 8, y, width: w - 16, height: 40, rx: 4, "stroke-width": 0.5 });
-          el("text", { class: "ts", x: x + 16, y: y + 12, "dominant-baseline": "central" }, label);
+          const bx = narrow ? x + 8 + k * (bw + 6) : x + 8,
+            y = narrow ? 76 : 84 + k * 46;
+          el("rect", { class: "box", x: bx, y, width: bw, height: 40, rx: 4, "stroke-width": 0.5 });
+          el("text", { class: "ts", x: bx + 8, y: y + 12, "dominant-baseline": "central" }, label);
           el(
             "text",
-            { class: "ts mono", x: x + w - 16, y: y + 12, "text-anchor": "end", "dominant-baseline": "central" },
+            { class: "ts mono", x: bx + bw - 8, y: y + 12, "text-anchor": "end", "dominant-baseline": "central" },
             regs[k][1],
           );
           el(
             "text",
-            { class: "t mono", x: x + 16, y: y + 29, "dominant-baseline": "central", style: "font-size:13px" },
+            { class: "t mono", x: bx + 8, y: y + 29, "dominant-baseline": "central", style: `font-size:${narrow ? 12 : 13}px` },
             regs[k][0],
           );
         });
@@ -1656,6 +1682,24 @@ lldb ./pointer`,
           ["static", "static data"],
           ["ghost", "popped", "(bytes remain)"],
         ].filter(([kind]) => d.kinds.has(kind));
+        if (narrow) {
+          // Side by side on one line, wrapping when the next item doesn't fit
+          let x = 24,
+            y = 132;
+          items.forEach(([kind, ...lines]) => {
+            const t = el("text", { class: "ts", x: x + 22, y: y + 7, "dominant-baseline": "central" }, lines.join(" "));
+            const w = 22 + t.getComputedTextLength();
+            if (x > 24 && x + w > VIEW_NARROW - 20) {
+              x = 24;
+              y += 20;
+              t.setAttribute("x", x + 22);
+              t.setAttribute("y", y + 7);
+            }
+            kindRect(kind, { x, y, width: 16, height: 14, rx: 3 }, group(KIND[kind].g));
+            x += w + 16;
+          });
+          return y + 24;
+        }
         items.forEach(([kind, ...lines], k) => {
           const y = 262 + k * 24;
           kindRect(kind, { x: 24, y, width: 16, height: 14, rx: 3 }, group(KIND[kind].g)); // not faded, so it stays visible
@@ -1673,19 +1717,29 @@ lldb ./pointer`,
       const WX = 186,
         WW = 350; // working data box: left edge, width
       const PX = WX + WW + 20; // stored program box: left edge
-      // Wide screens: processor, working data and stored program side by side. Narrow screens: three rows, so the
-      // diagram is only as wide as the working data box and its text scales up: processor with the legend beside it,
-      // then working data, then the stored program. NARROW_DY: how far each of the lower rows moves down.
+      // Wide screens: processor, working data and stored program side by side, each 380 tall. Narrow screens: one
+      // column, so the text scales up, with every box only as tall as what it holds: a processor strip and the legend,
+      // then working data (only the stack rows the demo uses), then the stored program.
       const narrowQuery = window.matchMedia("(max-width: 640px)");
-      const NARROW_DY = { work: 190, prog: 580 };
+      const VIEW_NARROW = 420; // narrow: wide enough for the longest code line
       let narrow = false,
         PW = 384; // stored program box: width
       function setLayout() {
         narrow = narrowQuery.matches;
-        PW = narrow ? 380 : 384; // narrow: room for the longest code line
-        const w = narrow ? PW + 40 : PX + PW + 20,
-          h = narrow ? 400 + NARROW_DY.prog : 400;
-        svg.setAttribute("viewBox", `0 40 ${w} ${h}`);
+        PW = narrow ? VIEW_NARROW - 40 : 384;
+      }
+
+      // Narrow: how many stack rows a demo needs (its deepest frame, plus room for the "free stack space" label), and
+      // the most static rows any step shows, so the boxes keep one size while stepping through a demo.
+      function narrowRows(d) {
+        let deepest = RULER_TOP,
+          stat = 0;
+        d.states.forEach((s) => {
+          s.frames.forEach((f) => (deepest = Math.min(deepest, f.rows[f.rows.length - 1][0])));
+          if (typeof (s.sp && s.sp[1]) === "number") deepest = Math.min(deepest, s.sp[1]);
+          stat = Math.max(stat, s.stat.length);
+        });
+        return { rows: Math.min(rulerRows(d), Math.max(7, (RULER_TOP - deepest) / 8 + 4)), stat };
       }
 
       // A frame or the static data: a box over its rows, a label in each row, and a bracket with the name beside it.
@@ -1768,15 +1822,22 @@ lldb ./pointer`,
       function drawRuler(d, s) {
         svg.textContent = "";
         root = svg;
-        drawProcessor(d, s, 20, 150);
-        root = group("", null, narrow ? { transform: "translate(170 -196)" } : {});
-        drawLegend(d);
-        root = group("", svg, narrow ? { transform: `translate(${20 - WX} ${NARROW_DY.work})` } : {});
+        drawProcessor(d, s, 20, narrow ? VIEW_NARROW - 40 : 150);
+        const legendEnd = drawLegend(d);
+
+        // Working data box size. Narrow: just the rows used, static data right under them, then the box ends.
+        const nr = narrow && narrowRows(d),
+          rows = narrow ? nr.rows : rulerRows(d),
+          rulerEnd = ROW_Y0 + rows * ROW_H,
+          staticY0 = narrow ? rulerEnd + 30 : STATIC_Y0,
+          workH = narrow ? (d.hasStatic ? staticY0 + Math.max(nr.stat * ROW_H, 46) + 8 : rulerEnd + 12) - 50 : 380,
+          workDY = narrow ? legendEnd - 50 : 0;
+        if (narrow) root = group("", svg, { transform: `translate(${20 - WX} ${workDY})` });
 
         // Working data as a column of addresses
         let g = group("c-coral");
         const ww = narrow ? PW : WW; // narrow: as wide as the stored program row below it
-        el("rect", { x: WX, y: 50, width: ww, height: 380, rx: 12, "stroke-width": 0.5 }, null, g);
+        el("rect", { x: WX, y: 50, width: ww, height: workH, rx: 12, "stroke-width": 0.5 }, null, g);
         el(
           "text",
           { class: "th", x: WX + ww / 2, y: 66, "text-anchor": "middle", "dominant-baseline": "central" },
@@ -1789,9 +1850,7 @@ lldb ./pointer`,
           "stack: high addresses at the top",
           g,
         );
-        const rows = rulerRows(d),
-          rowY = (a) => ROW_Y0 + ((RULER_TOP - a) / 8) * ROW_H,
-          rulerEnd = ROW_Y0 + rows * ROW_H;
+        const rowY = (a) => ROW_Y0 + ((RULER_TOP - a) / 8) * ROW_H;
         for (let k = 0; k < rows; k++) {
           const a = RULER_TOP - k * 8,
             y = rowY(a);
@@ -1835,24 +1894,29 @@ lldb ./pointer`,
         if (d.hasStatic) {
           el(
             "text",
-            { class: "ts", x: WX + 160, y: (rulerEnd + STATIC_Y0) / 2, "text-anchor": "middle", "dominant-baseline": "central" },
+            { class: "ts", x: WX + 160, y: (rulerEnd + staticY0) / 2, "text-anchor": "middle", "dominant-baseline": "central" },
             "⋮",
           );
-          s.stat.forEach(([a], k) => addrLabel(a, STATIC_Y0 + k * ROW_H));
+          s.stat.forEach(([a], k) => addrLabel(a, staticY0 + k * ROW_H));
           drawBlock(
             "static data",
             "static",
-            s.stat.map(([, label], k) => [STATIC_Y0 + k * ROW_H, label]),
+            s.stat.map(([, label], k) => [staticY0 + k * ROW_H, label]),
             d.statScope && [d.statScope, "can use it"],
           );
         }
 
         // Stored program with an address column. Long listings get tighter line spacing so they fit.
         root = svg;
-        g = group("c-amber", null, narrow ? { transform: `translate(${20 - PX} ${NARROW_DY.prog})` } : {});
-        el("rect", { x: PX, y: 50, width: PW, height: 380, rx: 12, "stroke-width": 0.5 }, null, g);
-        const Y0 = 112,
-          STEP = Math.min(20, Math.floor(284 / Math.max(1, d.code.length - 1)));
+        const Y0 = narrow ? 100 : 112,
+          STEP = Math.min(narrow ? 16 : 20, Math.floor(284 / Math.max(1, d.code.length - 1))),
+          lastY = Y0 + (d.code.length - 1) * STEP,
+          noteY = narrow ? lastY + STEP / 2 + 14 : 414,
+          progDY = narrow ? workDY + workH + 8 : 0,
+          // Narrow: room for a note under the code only if some step of this demo has one
+          progH = narrow ? (d.states.some((x) => x.note) ? noteY + 14 : lastY + STEP / 2 + 8) - 50 : 380;
+        g = group("c-amber", null, narrow ? { transform: `translate(${20 - PX} ${progDY})` } : {});
+        el("rect", { x: PX, y: 50, width: PW, height: progH, rx: 12, "stroke-width": 0.5 }, null, g);
         if (s.pc)
           el(
             "rect",
@@ -1869,17 +1933,22 @@ lldb ./pointer`,
           );
         el(
           "text",
-          { class: "th", x: PX + PW / 2, y: 66, "text-anchor": "middle", "dominant-baseline": "central" },
+          { class: "th", x: PX + PW / 2, y: narrow ? 63 : 66, "text-anchor": "middle", "dominant-baseline": "central" },
           "stored program",
           g,
         );
         el(
           "text",
-          { class: "ts", x: PX + 46, y: 88, "text-anchor": "end", "dominant-baseline": "central", style: "font-size:11px" },
+          { class: "ts", x: PX + 46, y: narrow ? 80 : 88, "text-anchor": "end", "dominant-baseline": "central", style: "font-size:11px" },
           "address",
           g,
         );
-        el("text", { class: "ts", x: PX + 74, y: 88, "dominant-baseline": "central", style: "font-size:11px" }, "line · code", g);
+        el(
+          "text",
+          { class: "ts", x: PX + 74, y: narrow ? 80 : 88, "dominant-baseline": "central", style: "font-size:11px" },
+          "line · code",
+          g,
+        );
         d.code.forEach((line, k) => {
           const ly = Y0 + k * STEP,
             a = d.codeAddr && d.codeAddr[k];
@@ -1936,7 +2005,7 @@ lldb ./pointer`,
             {
               class: "th",
               x: PX + PW / 2,
-              y: 414,
+              y: noteY,
               "text-anchor": "middle",
               "dominant-baseline": "central",
               style: "font-size:12px",
@@ -1944,6 +2013,7 @@ lldb ./pointer`,
             s.note,
             g,
           );
+        svg.setAttribute("viewBox", narrow ? `0 40 ${VIEW_NARROW} ${progDY + progH + 20}` : `0 40 ${PX + PW + 20} 400`);
       }
 
       /* ---------- Controls ---------- */
@@ -2001,7 +2071,10 @@ lldb ./pointer`,
 
       function pick(id) {
         d = DEMOS.find((x) => x.id === id);
-        document.querySelectorAll("#tabs .nb").forEach((b) => b.classList.toggle("on", b.dataset.id === id));
+        document.querySelectorAll("#tabs .nb").forEach((b) => {
+          b.classList.toggle("on", b.dataset.id === id);
+          if (b.dataset.id === id) b.scrollIntoView({ block: "nearest", inline: "nearest" });
+        });
         $("src").textContent = "// " + d.title + "\n" + d.src;
         $("build").textContent = d.build;
         const ol = $("sess");
