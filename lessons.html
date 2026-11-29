@@ -506,7 +506,7 @@
 int next_count(int step)
 {
     ${decl}
-    // static int count = 0;
+
     count += step;
     return count;
 }
@@ -525,8 +525,8 @@ ${decl}
 
 int main(void)
 {
-    puts("Waiting for device_ready to become 1...");
-    fflush(stdout);
+    printf("Waiting for device_ready to become 1...\n");
+
 
     while (device_ready == 0)
     {
@@ -1203,16 +1203,16 @@ lldb ./counter_static`,
             null,
             0x114d,
             0x1151,
+            null,
+            null,
             0x115d,
             null,
-            0x116c,
             null,
             null,
             null,
-            null,
-            0x1175,
-            0x1181,
-            0x1188,
+            0x1166,
+            0x1172,
+            0x1179,
           ],
           build: String.raw`cc -g -O1 volatile_memory.c -o volatile_memory
 lldb ./volatile_memory`,
@@ -1227,21 +1227,21 @@ lldb ./volatile_memory`,
             {
               pc: 10,
               print: WAITING,
-              cap: "`puts` and `fflush` run (two quick calls, each with its own frame) and the message appears. The PC reaches the loop.",
+              cap: "`printf` runs and the message appears. The PC reaches the loop.",
             },
             {
               pc: 10,
-              pcAddr: 0x1173,
+              pcAddr: 0x1164,
               r3: "equal to 0",
-              cap: "`cmpb` at 0x116c compares the byte at 0x4021 with 0, and they're equal. This is the only time the compiled program reads `device_ready`.",
+              cap: "`cmpb` at 0x115d compares the byte at 0x4021 with 0, and they're equal. This is the only time the compiled program reads `device_ready`.",
             },
             {
               pc: null,
-              pcAddr: 0x1190,
+              pcAddr: 0x1181,
               where: "no source line",
-              note: "PC: 0x1190, compiler-generated, no source line",
+              note: "PC: 0x1181, compiler-generated, no source line",
               r3: "equal to 0",
-              cap: "`je` jumps to 0x1190, an instruction that jumps to itself: `jmp 0x1190`. Nothing in the loop body changes `device_ready`, so the compiler dropped the re-read. LLDB can't even match this instruction to a source line.",
+              cap: "`je` jumps to 0x1181, an instruction that jumps to itself: `jmp 0x1181`. Nothing in the loop body changes `device_ready`, so the compiler dropped the re-read. LLDB can't even match this instruction to a source line.",
             },
             {
               r3: "equal to 0",
@@ -1249,9 +1249,9 @@ lldb ./volatile_memory`,
               cap: "Ctrl-C in LLDB, then `memory write` sets the byte at 0x4021 to 01. `memory read` confirms 0x01.",
             },
             {
-              note: "PC: 0x1190, forever",
+              note: "PC: 0x1181, forever",
               r3: "equal to 0",
-              cap: "`continue`: the PC goes back to 0x1190 and keeps jumping to itself. The memory changed, but the code never looks at it again. Ctrl-C, then `process kill`, to stop it.",
+              cap: "`continue`: the PC goes back to 0x1181 and keeps jumping to itself. The memory changed, but the code never looks at it again. Ctrl-C, then `process kill`, to stop it.",
             },
           ],
           sessNote:
@@ -1298,16 +1298,16 @@ lldb ./volatile_memory`,
             null,
             0x114d,
             0x1151,
-            0x115d,
-            null,
-            0x1170,
             null,
             null,
+            0x1161,
             null,
             null,
-            0x1179,
-            0x1185,
-            0x118c,
+            null,
+            null,
+            0x116a,
+            0x1176,
+            0x117d,
           ],
           build: String.raw`cc -g -O1 volatile_memory.c -o volatile_memory
 lldb ./volatile_memory`,
@@ -1319,17 +1319,17 @@ lldb ./volatile_memory`,
               stat: READY("00"),
               cap: "Same program, same `-O1`, with `volatile` on `device_ready`. It's still a global, in static data at 0x4021, and any function can use it.",
             },
-            { pc: 10, print: WAITING, cap: "`puts` and `fflush` run and the message appears. The PC reaches the loop." },
-            { pc: 10, pcAddr: 0x1177, r3: "equal to 0", cap: "`cmpb` at 0x1170 reads the byte at 0x4021: 00, equal to 0." },
+            { pc: 10, print: WAITING, cap: "`printf` runs and the message appears. The PC reaches the loop." },
+            { pc: 10, pcAddr: 0x1168, r3: "equal to 0", cap: "`cmpb` at 0x1161 reads the byte at 0x4021: 00, equal to 0." },
             {
               pc: 10,
               r3: "equal to 0",
-              cap: "`je` jumps back to the `cmpb` at 0x1170. With `volatile`, the read is inside the loop, so every pass reads memory again. The PC goes back and forth between 0x1170 and 0x1177.",
+              cap: "`je` jumps back to the `cmpb` at 0x1161. With `volatile`, the read is inside the loop, so every pass reads memory again. The PC goes back and forth between 0x1161 and 0x1168.",
             },
             { r3: "equal to 0", stat: READY("01"), cap: "Ctrl-C in LLDB, then `memory write` sets the byte at 0x4021 to 01." },
             {
               pc: 10,
-              pcAddr: 0x1177,
+              pcAddr: 0x1168,
               r3: "not equal",
               cap: "`continue`: the next `cmpb` reads 01. Not equal to 0, so `je` doesn't jump, and execution falls through out of the loop.",
             },
@@ -1819,7 +1819,7 @@ lldb ./pointer`,
         );
       }
 
-      function drawRuler(d, s) {
+      function drawVisualization(d, s) {
         svg.textContent = "";
         root = svg;
         drawProcessor(d, s, 20, narrow ? VIEW_NARROW - 40 : 150);
@@ -1939,7 +1939,14 @@ lldb ./pointer`,
         );
         el(
           "text",
-          { class: "ts", x: PX + 46, y: narrow ? 80 : 88, "text-anchor": "end", "dominant-baseline": "central", style: "font-size:11px" },
+          {
+            class: "ts",
+            x: PX + 46,
+            y: narrow ? 80 : 88,
+            "text-anchor": "end",
+            "dominant-baseline": "central",
+            style: "font-size:11px",
+          },
           "address",
           g,
         );
@@ -2038,7 +2045,7 @@ lldb ./pointer`,
       function go(n) {
         i = Math.max(0, Math.min(d.states.length - 1, n));
         const s = d.states[i];
-        drawRuler(d, s);
+        drawVisualization(d, s);
         setCaption(s.cap);
         const term = $("term");
         term.textContent = "";
