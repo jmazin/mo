@@ -507,9 +507,14 @@
           [0xfff8, START],
           [0xfff0, value],
         ]);
+      const SENSOR_COPY = (value, kind) =>
+        frame("update_copy", kind, [
+          [0xffe8, "return to: 0x1180"],
+          [0xffe0, value],
+        ]);
       const SENSOR_UPDATE = (kind) =>
         frame("update", kind, [
-          [0xffe8, "return to: 0x117e"],
+          [0xffe8, "return to: 0x118c"],
           [0xffe0, "p: 0xfff0"],
         ]);
 
@@ -538,6 +543,14 @@
         frame("make_sensor", kind, [
           [0xffd8, "return to: 0x1190"],
           [0xffd0, "p: " + pointer],
+        ]);
+
+      const HEAP_ARRAY_MAIN = (pointer, reading, kind) =>
+        frame("main", kind, [
+          [0xfff8, START],
+          [0xfff0, "sensors: " + pointer],
+          [0xffe8, "reading: " + reading],
+          [0xffe0, ""],
         ]);
 
       const COUNTER_SRC = (decl) => String.raw`#include <stdio.h>
@@ -1561,6 +1574,11 @@ lldb ./pointer`,
     int reading;
 };
 
+void update_copy(struct Sensor s)
+{
+    s.reading += 1;
+}
+
 void update(struct Sensor *p)
 {
     p->reading += 1;
@@ -1569,13 +1587,15 @@ void update(struct Sensor *p)
 int main(void)
 {
     struct Sensor sensor = {1, 42};
+    sensor.reading = 99;
+    update_copy(sensor);
     update(&sensor);
     return sensor.reading;
 }`,
-          codeAddr: [null, null, null, null, null, null, 0x1140, 0x1144, 0x114c, null, null, 0x1160, 0x1164, 0x1172, 0x117e, 0x1182],
+          codeAddr: [null, null, null, null, null, null, 0x1130, 0x1134, 0x113c, null, null, 0x1140, 0x1144, 0x114c, null, null, 0x1160, 0x1164, 0x116c, 0x1172, 0x1180, 0x118c, 0x1190],
           build: String.raw`cc -std=c11 -Wall -Wextra -g -O0 sensor.c -o sensor
 ./sensor
-echo $?          # 43
+echo $?          # 100
 lldb ./sensor`,
           steps: [
             {
@@ -1583,56 +1603,79 @@ lldb ./sensor`,
               where: "startup code",
               note: "PC: startup code, not our program yet",
               sp: ["startup", 0x10000],
-              cap: "Before main runs, `struct Sensor` is a type definition: the compiler uses it to work out the fields' sizes and offsets. It doesn't create a Sensor object or need a runtime slot for the definition. The `-g` build also records type information in the executable for LLDB; that debug information isn't shown in this diagram.",
+              cap: "Before main runs, `struct Sensor` is a type definition: the compiler uses it to work out the fields' sizes and offsets. It doesn't create a Sensor object or need a runtime slot for the definition. The `-g` build also records type information for LLDB; that debug information isn't shown in this diagram.",
             },
             {
-              pc: 13,
+              pc: 18,
               sp: ["main", 0xfff0],
               frames: [SENSOR_MAIN("sensor: not set yet", "active")],
-              cap: "A struct groups named fields into one object. Here `sensor` occupies the eight-byte row at 0xfff0 in main's frame. The declaration of `struct Sensor` describes the fields; it doesn't create an object by itself.",
+              cap: "A struct groups named fields into one object. Here `sensor` occupies the eight-byte row at 0xfff0 in main's frame. We'll change its reading directly, then compare passing the struct by value with passing its address.",
             },
             {
-              pc: 14,
+              pc: 19,
               frames: [SENSOR_MAIN("1 | pad | 42", "active")],
-              cap: "The initializer sets `sensor.ready` to 1 and `sensor.reading` to 42. In this example layout, read the row left to right from lower to higher addresses: ready is one byte, then three padding bytes, then reading takes four bytes. The padding helps align the int. Its contents are not a field and should not be relied on.",
+              cap: "The initializer sets ready to 1 and reading to 42. In this example layout, the row goes from lower to higher addresses: one ready byte, three padding bytes, then a four-byte reading. The padding helps align the int; its contents aren't a field.",
+            },
+            {
+              pc: 20,
+              frames: [SENSOR_MAIN("1 | pad | 99", "active")],
+              cap: "`sensor.reading = 99` uses the dot to select and change a field of the struct object. The reading is now 99; ready stays 1.",
             },
             {
               pc: 8,
-              sp: ["update", 0xffe0],
-              r3: ["0xfff0", "&sensor"],
-              frames: [SENSOR_MAIN("1 | pad | 42", "caller"), SENSOR_UPDATE("active")],
-              arrow: [0xffe0, 0xfff0],
-              cap: "`update(&sensor)` passes the address of the whole struct. The pointer `p` holds 0xfff0, so it points back into main's frame. No copy of the struct was made for this call.",
+              sp: ["update_copy", 0xffe0],
+              frames: [SENSOR_MAIN("1 | pad | 99", "caller"), SENSOR_COPY("1 | pad | 99", "active")],
+              cap: "`update_copy(sensor)` passes the struct by value. The parameter `s` is a separate Sensor object initialized from `sensor`; the function can use `s.reading` with a dot. Its fields start with the same values as main's object.",
             },
             {
               pc: 9,
-              frames: [SENSOR_MAIN("1 | pad | 43", "caller"), SENSOR_UPDATE("active")],
-              cap: "`p->reading` means the reading field of the struct pointed to by `p`; it is shorthand for `(*p).reading`. The function adds 1 to that field in main's object. The ready field remains 1.",
+              frames: [SENSOR_MAIN("1 | pad | 99", "caller"), SENSOR_COPY("1 | pad | 100", "active")],
+              cap: "`s.reading += 1` changes the copy's reading to 100. Main's `sensor.reading` is still 99, because `s` and `sensor` are different objects.",
             },
             {
-              pc: 15,
+              pc: 21,
               sp: ["main", 0xfff0],
-              frames: [SENSOR_MAIN("1 | pad | 43", "active"), SENSOR_UPDATE("ghost")],
+              frames: [SENSOR_MAIN("1 | pad | 99", "active"), SENSOR_COPY("1 | pad | 100", "ghost")],
+              cap: "The function returns and its copy goes out of scope. Main's object is unchanged. Passing a struct by value is perfectly valid; changes to that copy don't automatically change the caller's object.",
+            },
+            {
+              pc: 13,
+              sp: ["update", 0xffe0],
+              r3: ["0xfff0", "&sensor"],
+              frames: [SENSOR_MAIN("1 | pad | 99", "caller"), SENSOR_UPDATE("active")],
+              arrow: [0xffe0, 0xfff0],
+              cap: "Now `update(&sensor)` passes the object's address. The pointer `p` holds 0xfff0 and points to main's Sensor. The pointer is passed by value too, but its copied address still points to the original object.",
+            },
+            {
+              pc: 14,
+              frames: [SENSOR_MAIN("1 | pad | 100", "caller"), SENSOR_UPDATE("active")],
+              cap: "`p->reading` selects a field of the struct pointed to by `p`; it means `(*p).reading`. The function increments the original Sensor's reading to 100. The ready field stays 1.",
+            },
+            {
+              pc: 22,
+              sp: ["main", 0xfff0],
+              frames: [SENSOR_MAIN("1 | pad | 100", "active"), SENSOR_UPDATE("ghost")],
               arrow: null,
-              cap: "The call returns to 0x117e. Main can use `sensor.reading` to reach the same field by name, and sees 43. The dot accesses a field on an object; the arrow accesses a field through a pointer.",
+              cap: "After the pointer-based call returns, main sees the change through `sensor.reading`. Passing a pointer is useful when a function needs to modify the caller's object; another option is to return a changed struct and assign it back.",
             },
             {
               pc: null,
               where: "startup code",
               note: "PC: back in the startup code",
               sp: ["startup", 0x10000],
-              frames: [SENSOR_MAIN("1 | pad | 43", "ghost"), SENSOR_UPDATE("ghost")],
-              exit: 43,
-              cap: "Main returns 43. This diagram uses a common layout with a four-byte int and three bytes of padding; C does not require that exact size or padding on every system. Inspect `sizeof` and the field addresses on your own build.",
+              frames: [SENSOR_MAIN("1 | pad | 100", "ghost"), SENSOR_UPDATE("ghost")],
+              exit: 100,
+              cap: "Main returns 100. This diagram uses a common layout with a four-byte int and three bytes of padding; the exact sizes and padding depend on the build. Compare the dot for an object with the arrow for a pointer to one.",
             },
           ],
-          sessNote: "Inspect the struct in main, then follow its address into update. Addresses and sizes depend on your build.",
+          sessNote: "Compare the copy's address and value with main's object, then follow a pointer back to that original.",
           lldb: [
-            ["breakpoint set --file sensor.c --line 14\nbreakpoint set --file sensor.c --line 8\nrun", "Stops after initialization, then inside update.", "The arrow is on the call in main."],
-            ["p sensor\np sizeof(sensor)\np &sensor\np &sensor.ready\np &sensor.reading", "Shows the values, size and addresses of the object and its fields.", "On a typical build, the object is 8 bytes, ready starts at the object address, and reading starts 4 bytes later. The gap contains padding."],
-            ["continue\np p\np *p\np p->reading", "Follows the call and inspects the pointer and its target.", "p holds the same address as &sensor; p->reading is 42."],
-            ["next\np p->reading", "Runs the field update.", "The reading is 43."],
-            ["finish\np sensor.reading\ncontinue", "Returns to main, reads the field by name, then finishes.", "sensor.reading is 43; the process exits with status 43."],
+            ["breakpoint set --file sensor.c --line 20\nbreakpoint set --file sensor.c --line 8\nbreakpoint set --file sensor.c --line 13\nrun", "Stops before the first call and inside both functions.", "The arrow is on update_copy(sensor); sensor.reading is 99."],
+            ["p sensor\np sizeof(sensor)\np &sensor\np &sensor.reading", "Shows the original object, its size and field addresses.", "On a typical build, the Sensor is 8 bytes and reading starts 4 bytes after the object address."],
+            ["continue\np s\np &s\nup\np &sensor\ndown", "Stops in update_copy and compares its parameter's address with the original.", "The values match, but the addresses differ: s is a separate object."],
+            ["next\np s.reading\nup\np sensor.reading\ndown", "Increments the copy and checks both frames.", "s.reading is 100; main's sensor.reading is still 99."],
+            ["continue\np p\np *p\np p->reading", "Stops in update and inspects the pointer and target.", "p holds the same address as &sensor; p->reading is 99."],
+            ["next\np p->reading\nfinish\np sensor.reading\ncontinue", "Increments through the pointer, returns to main and finishes.", "The original reading is 100; the process exits with status 100."],
           ],
         },
         {
@@ -1763,7 +1806,10 @@ lldb ./heap_sensor`,
               note: "PC: startup code, not our program yet",
               sp: ["startup", 0x10000],
               stat: [],
-              cap: "This program creates a Sensor with `malloc`, returns its address from a function, and later releases it with `free`. We'll follow the successful allocation path; both functions check for allocation failure.",
+              cap: "So far, our local objects have lived in stack frames. A function's automatic locals exist while that function is active; after it returns, a pointer to one of them no longer points to a live object. What if main needs a Sensor created by another function?",
+            },
+            {
+              cap: "One answer is the heap: `malloc` requests storage that stays allocated until it is freed. The creating function can return the address, and another function can use the object afterward. We'll follow a successful allocation; the code also checks for failure.",
             },
             {
               pc: 19,
@@ -1808,6 +1854,12 @@ lldb ./heap_sensor`,
               cap: "The function returns the address, which main stores in `s`. The make_sensor frame is gone, including its local pointer `p`, but the allocated Sensor is still alive on the heap. Returning the address of a local Sensor instead would leave a dangling pointer.",
             },
             {
+              cap: "This longer lifetime is one reason to use the heap. It is also useful when the amount of storage is known only while the program runs, or when a large object would put too much pressure on the stack. The pointer in main is still a local variable; only the object it points to is on the heap.",
+            },
+            {
+              cap: "A heap allocation isn't always necessary. For a small object used only within one function, a local variable is usually simpler: its lifetime ends automatically when its scope ends. You can also return a struct by value or have the caller provide storage when those designs fit.",
+            },
+            {
               pc: 21,
               cap: "Main checks `s` for NULL before using it. If allocation failed, it returns 1 instead of dereferencing NULL.",
             },
@@ -1822,6 +1874,9 @@ lldb ./heap_sensor`,
               stat: [],
               arrow: null,
               cap: "`free(s)` ends the allocation's lifetime. `s` is now dangling and must not be used to access the object. The separate integer `reading` still holds its copy, 42; freeing the allocation does not clear the pointer slot or guarantee the old bytes are erased.",
+            },
+            {
+              cap: "The tradeoff is responsibility: unlike an ordinary local, allocated storage isn't released just because the creating function returns. The program must arrange one `free` when it is done. Forgetting it leaks memory; freeing it twice or accessing it afterward is undefined behavior. Allocation can also fail.",
             },
             {
               pc: null,
@@ -1840,6 +1895,109 @@ lldb ./heap_sensor`,
             ["continue\np s\np *s", "Returns to main and inspects the Sensor.", "On success, s holds the same allocation address and the fields are 1 and 42."],
             ["next\nnext\np reading", "Runs the NULL check and copies the field to reading.", "On success, reading is 42 and execution is at free(s)."],
             ["next\np reading\ncontinue", "Frees the Sensor, checks the independent integer, and finishes.", "reading is still 42; the process exits with status 42. Do not inspect *s after free."],
+          ],
+        },
+        {
+          id: "heap-array",
+          tab: "Arrays on the heap",
+          r3: "rax",
+          title: "heap_array.c",
+          regionName: "heap",
+          src: String.raw`#include <stdlib.h>
+
+struct Sensor {
+    char ready;
+    int reading;
+};
+
+int main(void)
+{
+    struct Sensor *sensors =
+        malloc(2 * sizeof *sensors);
+    if (sensors == NULL) return 1;
+    sensors[0] = (struct Sensor){1, 42};
+    sensors[1] = (struct Sensor){0, 10};
+    int reading = sensors[1].reading;
+    free(sensors);
+    return reading;
+}`,
+          codeAddr: [null, null, null, null, null, null, null, null, 0x1140, 0x1144, null, 0x1150, 0x1158, 0x1164, 0x1170, 0x1178, 0x1180, 0x1184],
+          build: String.raw`cc -std=c11 -Wall -Wextra -g -O0 heap_array.c -o heap_array
+./heap_array
+echo $?          # 10 if allocation succeeded; 1 if it failed
+lldb ./heap_array`,
+          steps: [
+            {
+              pc: null,
+              where: "startup code",
+              note: "PC: startup code, not our program yet",
+              sp: ["startup", 0x10000],
+              stat: [],
+              cap: "This program asks for space for two Sensors on the heap. We'll follow a successful allocation, initialize both elements, read the second, and free the whole allocation.",
+            },
+            {
+              pc: 10,
+              sp: ["main", 0xffe0],
+              frames: [HEAP_ARRAY_MAIN("not set", "not set", "active")],
+              cap: "Startup calls main. Its frame contains the pointer `sensors` and a separate integer `reading`. The Sensors themselves will live in the allocated space, not in this frame.",
+            },
+            {
+              pc: 12,
+              r3: ["0x7000", "malloc result"],
+              frames: [HEAP_ARRAY_MAIN("0x7000", "not set", "active")],
+              stat: [[0x7000, "[0]: unset"], [0x7008, "[1]: unset"]],
+              arrow: [0xfff0, 0x7000],
+              cap: "`malloc(2 * sizeof *sensors)` reserves enough space for two contiguous Sensors. On this example layout each is eight bytes, so the allocation is 16 bytes, starting at 0x7000. The pointer holds the allocation's starting address. Its contents are not initialized yet.",
+            },
+            {
+              pc: 13,
+              cap: "The NULL check passes. If allocation failed, `malloc` would return NULL and main would return 1 before accessing or freeing an object.",
+            },
+            {
+              pc: 14,
+              stat: [[0x7000, "[0]: 1 | pad | 42"], [0x7008, "[1]: unset"]],
+              cap: "The first assignment initializes element 0. The braces describe a Sensor value: ready is 1 and reading is 42. The second element is still uninitialized.",
+            },
+            {
+              pc: 15,
+              stat: [[0x7000, "[0]: 1 | pad | 42"], [0x7008, "[1]: 0 | pad | 10"]],
+              cap: "The second assignment initializes element 1. The heap rows run from lower to higher addresses, top to bottom here; within each Sensor the fields go from lower to higher addresses, left to right. The padding is part of each element's size.",
+            },
+            {
+              pc: 15,
+              arrow: [0xfff0, 0x7008],
+              cap: "To evaluate `sensors[1]`, C reaches one Sensor past the starting address: `sensors[1]` is equivalent to `*(sensors + 1)`. Adding 1 advances by `sizeof *sensors` bytes, which is eight in this example, to 0x7008. The arrow now shows that computed address; the pointer variable itself still holds 0x7000.",
+            },
+            {
+              pc: 16,
+              frames: [HEAP_ARRAY_MAIN("0x7000", "10", "active")],
+              arrow: [0xfff0, 0x7000],
+              cap: "The field access copies 10 into main's `reading` integer. The pointer still contains the allocation's original address, 0x7000.",
+            },
+            {
+              pc: 17,
+              frames: [HEAP_ARRAY_MAIN("dangling", "10", "active")],
+              stat: [],
+              arrow: null,
+              cap: "`free(sensors)` releases the entire allocation, including both elements. `free` requires the original allocation pointer (or NULL): `free(&sensors[1])` would be invalid because that address points inside the allocation. Don't access either element after free.",
+            },
+            {
+              pc: null,
+              where: "startup code",
+              note: "PC: back in the startup code",
+              sp: ["startup", 0x10000],
+              frames: [HEAP_ARRAY_MAIN("dangling", "10", "ghost")],
+              exit: 10,
+              cap: "Main returns its independent copy, 10. One allocation held both elements, so one matching `free` released it. The size and field padding shown are illustrative and depend on the build.",
+            },
+          ],
+          sessNote: "Inspect the two elements before freeing the allocation. Addresses and object sizes vary by build.",
+          lldb: [
+            ["breakpoint set --file heap_array.c --line 15\nrun", "Stops after both elements have been initialized.", "On success, the arrow is on the reading assignment."],
+            ["p sensors\np &sensors[0]\np &sensors[1]\np sizeof *sensors", "Compares the allocation pointer, element addresses and element size.", "sensors and &sensors[0] have the same address. The second element is sizeof *sensors bytes later."],
+            ["p sensors[0]\np sensors[1]\np sensors + 1", "Inspect both objects and compute the second element's address.", "The readings are 42 and 10; sensors + 1 equals &sensors[1]."],
+            ["next\np reading", "Copies the second reading into the local integer.", "reading is 10 and execution is at free(sensors)."],
+            ["next\np reading\ncontinue", "Frees the allocation, checks the copy, and finishes.", "reading is still 10; the process exits with status 10. Do not access the freed elements."],
           ],
         },
       ];
@@ -2323,12 +2481,18 @@ lldb ./heap_sensor`,
             String(k + 1),
             g,
           );
-          el(
+          const codeText = el(
             "text",
             { class: "ts mono", x: PX + 74, y: ly, "dominant-baseline": "central", style: "font-size:11px;white-space:pre" },
             line,
             g,
           );
+          // Keep long lines inside the box without truncating the code.
+          const codeWidth = PW - 82;
+          if (codeText.getComputedTextLength() > codeWidth) {
+            codeText.setAttribute("textLength", codeWidth);
+            codeText.setAttribute("lengthAdjust", "spacingAndGlyphs");
+          }
           // The instructions a line compiled to, when the demo names them (e.g. the { and } of a function)
           if (d.asm && d.asm[k + 1])
             el(
