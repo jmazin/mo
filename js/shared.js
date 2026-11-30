@@ -11,7 +11,7 @@
                     shown beside the listing; steps can then leave out pcAddr
      asm            optional { line: 'instructions' } shown beside those lines of the listing
      build          shell commands under "Build and run"
-     sessNote, lldb LLDB steps: [command, what it does, what to expect]
+     sessNote, gdb  GDB steps: [command, what it does, what to expect]
      steps          below
 
    A step lists only what changed since the step before it:
@@ -33,7 +33,7 @@
    where, note). Setting pc clears the other three unless the step gives them too.
    r3 is '—' unless the step gives it.
 
-   Addresses are made up, laid out the way a real -O0 x86-64 build lays them out, but
+   Addresses are made up, laid out the way a real -O0 x86-64 Linux build lays them out, but
    without the saved frame pointer, and with each variable in its own 8-byte slot.
    validate() cross-checks them when the page loads and warns in the console.
    ===================================================================================== */
@@ -248,6 +248,3 @@ int main(void)
     return 0;
 }`;
 const WAITING = "Waiting for device_ready to become 1...";
-
-const MEM4 = "memory read --format x --size 1 --count 4 `&bytes[0]`";
-const MEM1 = "memory read --format x --size 1 --count 1 `&device_ready`";

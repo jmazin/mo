@@ -42,10 +42,10 @@ int main(void)
     0x1180,
     0x1184,
   ],
-  build: String.raw`cc -std=c11 -Wall -Wextra -g -O0 heap_array.c -o heap_array
+  build: String.raw`clang -std=c11 -Wall -Wextra -g -O0 heap_array.c -o heap_array
 ./heap_array
 echo $?          # 10 if allocation succeeded; 1 if it failed
-lldb ./heap_array`,
+gdb ./heap_array`,
   steps: [
     {
       pc: null,
@@ -121,27 +121,11 @@ lldb ./heap_array`,
     },
   ],
   sessNote: "Inspect the two elements, then free them.",
-  lldb: [
-    [
-      "breakpoint set --file heap_array.c --line 15\nrun",
-      "Stops after both elements are set.",
-      "The arrow on line 15.",
-    ],
-    [
-      "p sensors\np &sensors[0]\np &sensors[1]\np sizeof *sensors",
-      "Compares the allocation pointer, element addresses and element size.",
-      "sensors and &sensors[0] are the same address. &sensors[1] is 8 bytes later, and sizeof *sensors is 8.",
-    ],
-    [
-      "p sensors[0]\np sensors[1]\np sensors + 1",
-      "Shows both elements, and computes the second one's address.",
-      "The readings are 42 and 10; sensors + 1 equals &sensors[1].",
-    ],
-    ["next\np reading", "Copies the second reading into the local integer.", "reading is 10 and execution is at free(sensors)."],
-    [
-      "next\np reading\ncontinue",
-      "Frees the array, checks the copy, and finishes.",
-      "reading is still 10, and the process exits with status 10.",
-    ],
+  gdb: [
+    ["break heap_array.c:15\nrun", "Stops after both elements are set.", "Breakpoint 1, main () at heap_array.c:15."],
+    ["p sensors\np &sensors[0]\np &sensors[1]\np sizeof *sensors", "Compares the pointer, the element addresses and the element size.", "sensors and &sensors[0] are the same heap address. &sensors[1] is 8 bytes later, and sizeof *sensors is 8."],
+    ["p sensors[0]\np sensors[1]\np sensors + 1", "Shows both elements, and computes the second one's address.", "Readings 42 and 10. sensors + 1 is the same address as &sensors[1]."],
+    ["next\np reading", "Copies the second reading into reading.", "reading is 10, and GDB shows line 16, free(sensors)."],
+    ["next\np reading\ncontinue", "Frees the array, checks the copy, and finishes.", "reading is still 10. Then exited with code 012: 10 in octal."],
   ],
 };

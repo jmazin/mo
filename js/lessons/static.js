@@ -24,9 +24,9 @@ const LESSON_STATIC = {
     0x11a6,
     0x11a8,
   ],
-  build: String.raw`cc -std=c11 -Wall -Wextra -g -O0 counter_static.c -o counter_static
+  build: String.raw`clang -std=c11 -Wall -Wextra -g -O0 counter_static.c -o counter_static
 ./counter_static # 1, 2
-lldb ./counter_static`,
+gdb ./counter_static`,
   steps: [
     {
       pc: 13,
@@ -78,25 +78,13 @@ lldb ./counter_static`,
     },
   ],
   sessNote: "Compare the address of step (stack) with the address of count (static data).",
-  lldb: [
-    [
-      "breakpoint set --file counter_static.c --line 7\nrun",
-      "Stops at count += step in the first call.",
-      "The arrow on line 7. Line 5 has no instructions to stop on.",
-    ],
-    ["frame variable step count", "Shows the parameter and the static.", "step = 1, count = 0."],
-    [
-      "p &step\np &count",
-      "Compares where the two live.",
-      "step is a stack address near rsp. count is far away, close to the program's own addresses: static data.",
-    ],
-    ["next\nframe variable count", "Runs the increment.", "count = 1."],
-    [
-      "continue\nframe variable step count\np &count",
-      "Runs to the same line in the second call.",
-      "count = 1 already, at the same address as before.",
-    ],
-    ["next\nframe variable count", "Runs the increment again.", "count = 2."],
-    ["continue", "Lets the program finish.", "1, 2 printed, then exit status 0."],
+  gdb: [
+    ["break counter_static.c:7\nrun", "Stops at count += step in the first call.", "Breakpoint 1, next_count (step=1) at counter_static.c:7. Line 5 has no instructions to stop on."],
+    ["p step\np count", "Shows the parameter and the static.", "step is 1, count is 0."],
+    ["p &step\np &count", "Compares where the two live.", "&step starts 0x7fff…: the stack. &count starts 0x5555…, near the program's code: static data. GDB even labels it <next_count[count]>, the count that belongs to next_count."],
+    ["next\np count", "Runs the increment.", "count is 1."],
+    ["continue\np step\np count\np &count", "Runs to the same line in the second call.", "count is already 1, at the same address as before."],
+    ["next\np count", "Runs the increment again.", "count is 2."],
+    ["continue", "Lets the program finish.", "1, 2 printed, then exited normally."],
   ],
 };

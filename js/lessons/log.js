@@ -17,9 +17,9 @@ int main(void)
     return 0;
 }`,
   codeAddr: [null, null, null, 0x1140, 0x1144, 0x1150, null, null, 0x1160, 0x116f, 0x1174, 0x1179, 0x117b],
-  build: String.raw`cc -g -O0 log.c -o log
+  build: String.raw`clang -g -O0 log.c -o log
 ./log
-lldb ./log`,
+gdb ./log`,
   steps: [
     {
       pc: null,
@@ -107,35 +107,15 @@ lldb ./log`,
   ],
   sessNote:
     "Stop at the first call, step in, and read the return address the call left on the stack. Then compare it with the second call.",
-  lldb: [
-    ["breakpoint set --file log.c --line 10\nrun", "Stops at the first call, before it happens.", "The arrow on line 10."],
-    [
-      "register read rip rsp",
-      "Shows where you are in the code and the top of the stack.",
-      "Note both values so you can compare them after the call.",
-    ],
-    ["step", "Follows the call into log_message.", "The arrow on line 5, inside log_message."],
-    [
-      "bt",
-      "Lists the chain of calls that got you here.",
-      "frame #0 is log_message and frame #1 is main, with the startup code below. The address on frame #1 is the return address: where main will pick up after the call. Note it.",
-    ],
-    [
-      "register read rip rsp",
-      "Shows the registers again, now inside the function.",
-      "rip is in log_message's code. rsp is lower than before the call.",
-    ],
-    ["breakpoint set --file log.c --line 5", "Adds a stop inside log_message so the second call stops too.", "Breakpoint 2."],
-    [
-      "finish\nregister read rip rsp",
-      "Runs to the end of log_message and returns to main.",
-      "hello from log_message printed and the arrow on line 11. rip is the address frame #1 showed, and rsp is back to its value from before the call.",
-    ],
-    [
-      "continue\nbt",
-      "Runs to the second call and shows the chain again.",
-      "Same function, same code, but frame #1's address is a few bytes further into main: the return address for the second call.",
-    ],
-    ["continue", "Lets the program finish.", "A second hello from log_message, then exit status 0."],
+  gdb: [
+    ["break log.c:10\nrun", "Stops at the first call, before it happens.", "Breakpoint 1, main () at log.c:10."],
+    ["info registers rip rsp", "Shows where you are in the code and the top of the stack.", "Note both values so you can compare them after the call."],
+    ["step", "Follows the call into log_message.", "log_message () at log.c:5."],
+    ["backtrace", "Lists the chain of calls that got you here.", "#0 is log_message and #1 is main. The address on #1 is the return address: where main will pick up after the call. Note it."],
+    ["info registers rip rsp", "Shows the registers again, now inside the function.", "rip is in log_message's code. rsp is 16 lower than before the call."],
+    ["break log.c:5", "Adds a stop inside log_message so the second call stops too.", "Breakpoint 2."],
+    ["finish\ninfo registers rip rsp", "Runs to the end of log_message and returns to main.", "hello from log_message, then main () at log.c:11. rip is the address #1 showed, and rsp is back to its value from before the call."],
+    ["continue\nbacktrace", "Runs to the second call and shows the chain again.", "Same function, same code, but #1's address is 5 bytes further into main: the return address for the second call."],
+    ["continue", "Lets the program finish.", "A second hello from log_message, then exited normally."],
   ],
 };

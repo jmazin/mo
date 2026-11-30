@@ -34,17 +34,16 @@
       <pre class="code" id="src"></pre>
       <h3>Build and run</h3>
       <pre class="code" id="build"></pre>
-      <h2>The same steps in LLDB</h2>
+      <h2>The same steps in GDB</h2>
       <p class="note" id="sessNote"></p>
       <ol id="sess"></ol>
       <p class="note">
-        The addresses in the diagram are made up to keep them short, but they're laid out the way a real build lays them out: code
-        low (0x11xx), static data above it (0x40xx), and the stack near the top (0xffxx), growing down. Your real addresses will
-        be much longer and different on every run. Compare the layout and the order of events. On Apple silicon, use
-        <code>pc</code>, <code>sp</code> and <code>x0</code> where these steps say <code>rip</code>, <code>rsp</code> and
-        <code>eax</code>. LLDB will also show the compiler saving a frame pointer (<code>rbp</code> or <code>fp</code>) in each
-        frame; the diagram leaves that bookkeeping out. The exact instructions depend on the compiler and the chip, so your
-        disassembly may not match the descriptions line for line.
+        These steps assume x86-64 Linux, with <code>clang</code> and <code>gdb</code> installed (on Ubuntu:
+        <code>sudo apt install clang gdb</code>). The addresses in the diagram are shortened, but laid out the way a real build
+        lays them out: code low (0x11xx), static data above it (0x40xx), the heap above that, and the stack near the top
+        (0xffxx), growing down. In GDB, 0x5555… addresses are code, static data or heap, and 0x7fff… addresses are the stack. GDB turns
+        off address randomization, so you'll see the same addresses on every run inside GDB. GDB will also show the compiler
+        saving a frame pointer (<code>rbp</code>) in each frame; the diagram leaves that out.
       </p>
     </div>
 

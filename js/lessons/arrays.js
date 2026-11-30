@@ -37,10 +37,10 @@ int main(void)
     0x11a0,
     0x11a4,
   ],
-  build: String.raw`cc -std=c11 -Wall -Wextra -g -O0 array.c -o array
+  build: String.raw`clang -std=c11 -Wall -Wextra -g -O0 array.c -o array
 ./array          # prints 10, 49, 30, each on its own line
 echo $?          # 89
-lldb ./array`,
+gdb ./array`,
   steps: [
     {
       pc: null,
@@ -114,31 +114,11 @@ lldb ./array`,
     },
   ],
   sessNote: "Inspect the array, then follow its address into the print loop.",
-  lldb: [
-    [
-      "breakpoint set --file array.c --line 12\nbreakpoint set --file array.c --line 6\nrun",
-      "Stops after initialization, then at each print call.",
-      "The first stop is before scores[1] changes.",
-    ],
-    [
-      "p scores\np sizeof(scores)\np &scores[0]\np &scores[1]\np &scores[2]",
-      "Shows the values, size and element addresses.",
-      "The values are 10, 20, 30, and the array is 12 bytes. Each address is 4 more than the one before: one int.",
-    ],
-    [
-      "next\np scores\ncontinue\np i\np scores[i]",
-      "Changes the second element and enters the first loop iteration.",
-      "The array is {10, 49, 30}; i is 0 and scores[i] is 10.",
-    ],
-    [
-      "continue\np i\np scores[i]\ncontinue\np i\np scores[i]",
-      "Stops at the next two print calls.",
-      "i is 1 with value 49, then 2 with value 30.",
-    ],
-    [
-      "continue",
-      "Prints the final value and finishes.",
-      "The program prints 10, 49 and 30 on separate lines, then exits with status 89.",
-    ],
+  gdb: [
+    ["break array.c:12\nbreak array.c:6\nrun", "Stops after the array is set, then at each print.", "Breakpoint 1, main () at array.c:12. scores[1] hasn't changed yet."],
+    ["p scores\np sizeof(scores)\np &scores[0]\np &scores[1]\np &scores[2]", "Shows the values, the size and each element's address.", "{10, 20, 30}, and 12 bytes. Each address is 4 more than the one before: one int."],
+    ["next\np scores\ncontinue\np i\np scores[i]", "Changes the second element, then runs into the first pass of the loop.", "{10, 49, 30}. GDB shows print_scores (scores=0x7fff…): the same address as &scores[0]. i is 0 and scores[i] is 10."],
+    ["continue\np i\np scores[i]\ncontinue\np i\np scores[i]", "Stops at the next two prints.", "10 prints, then i is 1 with 49. 49 prints, then i is 2 with 30."],
+    ["continue", "Prints the last value and finishes.", "30 prints, then exited with code 0131. GDB shows exit codes in octal: 0131 is 89."],
   ],
 };

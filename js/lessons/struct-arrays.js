@@ -41,10 +41,10 @@ int main(void)
     0x1184,
     0x1188,
   ],
-  build: String.raw`cc -std=c11 -Wall -Wextra -g -O0 sensors.c -o sensors
+  build: String.raw`clang -std=c11 -Wall -Wextra -g -O0 sensors.c -o sensors
 ./sensors
 echo $?          # 11
-lldb ./sensors`,
+gdb ./sensors`,
   steps: [
     {
       pc: null,
@@ -95,27 +95,11 @@ lldb ./sensors`,
     },
   ],
   sessNote: "Compare the addresses of the two array elements, then follow the second element into update.",
-  lldb: [
-    [
-      "breakpoint set --file sensors.c --line 16\nbreakpoint set --file sensors.c --line 8\nrun",
-      "Stops after initialization, then inside update.",
-      "The arrow is on the call in main.",
-    ],
-    [
-      "p sensors\np sizeof(struct Sensor)\np &sensors[0]\np &sensors[1]",
-      "Shows both elements, their size and addresses.",
-      "sizeof(struct Sensor) is 8, and &sensors[1] is 8 bytes past &sensors[0].",
-    ],
-    [
-      "continue\np p\np *p",
-      "Follows the call and inspects the pointer and target.",
-      "p holds the same address as &sensors[1]; its reading is 10.",
-    ],
-    ["next\np p->reading", "Runs the field update.", "The second reading is 11."],
-    [
-      "finish\np sensors[0]\np sensors[1]\ncontinue",
-      "Returns to main, compares the elements, then finishes.",
-      "The first element remains {1, 42}; the second has reading 11. The process exits with status 11.",
-    ],
+  gdb: [
+    ["break sensors.c:16\nbreak sensors.c:8\nrun", "Stops after the array is set, then inside update.", "Breakpoint 1, main () at sensors.c:16, on the call."],
+    ["p sensors\np sizeof(struct Sensor)\np &sensors[0]\np &sensors[1]", "Shows both elements, their size and their addresses.", "Both Sensors, size 8, and &sensors[1] is 8 bytes past &sensors[0]."],
+    ["continue\np p\np *p", "Follows the call and looks at the pointer and what it points at.", "p holds the same address as &sensors[1], and its reading is 10."],
+    ["next\np p->reading", "Runs the update.", "11."],
+    ["finish\np sensors[0]\np sensors[1]\ncontinue", "Returns to main, compares the elements, then finishes.", "sensors[0] is still {1, 42}; sensors[1] has reading 11. Then exited with code 013: 11 in octal."],
   ],
 };

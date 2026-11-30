@@ -45,11 +45,11 @@ int main(void)
     14: "mov edi, [n] ; call",
     15: "lea rdi, [n] ; call",
   },
-  build: String.raw`cc -std=c11 -Wall -Wextra -g -O0 pointer.c -o pointer
+  build: String.raw`clang -std=c11 -Wall -Wextra -g -O0 pointer.c -o pointer
 # The compiler may warn that x is set but not used. It's right: that's the bug.
 ./pointer
 echo $?          # 2: n went up once, not twice
-lldb ./pointer`,
+gdb ./pointer`,
   steps: [
     {
       pc: null,
@@ -123,24 +123,12 @@ lldb ./pointer`,
     },
   ],
   sessNote: "Compare the address of x with the address of n, then look at what p holds.",
-  lldb: [
-    [
-      "breakpoint set --file pointer.c --line 3\nbreakpoint set --file pointer.c --line 8\nrun",
-      "Stops inside add_one first, and later inside add_one_at.",
-      "The arrow on line 3, inside add_one.",
-    ],
-    [
-      "p x\np &x\nup\np &n",
-      "Shows x and where it lives, then moves up to main's frame and shows where n lives.",
-      "x = 1. Each address prints with the type int *: a pointer to an int. The two addresses differ: x is a few bytes lower, in add_one's frame.",
-    ],
-    [
-      "continue\np p\np *p",
-      "Runs into add_one_at and shows the pointer and what it points at.",
-      "p holds the same address &n printed. *p = 1: n is still 1, because add_one only changed its copy.",
-    ],
-    ["next\np *p", "Runs *p += 1.", "*p = 2."],
-    ["up\np n", "Moves up to main's frame.", "n = 2: the same int, reached by name this time."],
-    ["continue", "Lets the program finish.", "Process <id> exited with status = 2."],
+  gdb: [
+    ["break pointer.c:3\nbreak pointer.c:8\nrun", "Stops inside add_one first, and later inside add_one_at.", "Breakpoint 1, add_one (x=1) at pointer.c:3."],
+    ["p x\np &x\nup\np &n", "Shows x and where it lives, then moves up to main's frame and shows where n lives.", "x is 1. Each address prints with the type (int *): a pointer to an int. &x is lower than &n: x is in add_one's frame, below main's."],
+    ["continue\np p\np *p", "Runs into add_one_at and shows the pointer and what it points at.", "p holds the same address &n printed. *p is 1: add_one only changed its copy."],
+    ["next\np *p", "Runs *p += 1.", "*p is 2."],
+    ["up\np n", "Moves up to main's frame.", "n is 2: the same int, reached by name this time."],
+    ["continue", "Lets the program finish.", "exited with code 02."],
   ],
 };

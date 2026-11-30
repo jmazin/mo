@@ -54,10 +54,10 @@ int main(void)
     0x11a8,
     0x11ac,
   ],
-  build: String.raw`cc -std=c11 -Wall -Wextra -g -O0 heap_sensor.c -o heap_sensor
+  build: String.raw`clang -std=c11 -Wall -Wextra -g -O0 heap_sensor.c -o heap_sensor
 ./heap_sensor
 echo $?          # 42 if allocation succeeded; 1 if it failed
-lldb ./heap_sensor`,
+gdb ./heap_sensor`,
   steps: [
     {
       pc: null,
@@ -136,31 +136,11 @@ lldb ./heap_sensor`,
     },
   ],
   sessNote: "Follow the Sensor from malloc to free. Don't read *s after free(s).",
-  lldb: [
-    [
-      "breakpoint set --file heap_sensor.c --line 11\nbreakpoint set --file heap_sensor.c --line 20\nrun",
-      "Stops after malloc, then after make_sensor returns.",
-      "At line 11, p contains the result of malloc.",
-    ],
-    [
-      "p p\np &p",
-      "Compares the heap address in p with the address of p itself.",
-      "p is a heap address. &p is a stack address, in make_sensor's frame. The two are far apart.",
-    ],
-    [
-      "continue\np s\np *s",
-      "Returns to main and inspects the Sensor.",
-      "s holds the same heap address p did, and *s shows ready = 1, reading = 42.",
-    ],
-    [
-      "next\nnext\np reading",
-      "Runs the NULL check and copies the field to reading.",
-      "reading = 42, with the arrow on free(s).",
-    ],
-    [
-      "next\np reading\ncontinue",
-      "Frees the Sensor, checks the independent integer, and finishes.",
-      "reading is still 42; the process exits with status 42. Do not inspect *s after free.",
-    ],
+  gdb: [
+    ["break heap_sensor.c:11\nbreak heap_sensor.c:20\nrun", "Stops just after malloc, then after make_sensor returns.", "Breakpoint 1, make_sensor () at heap_sensor.c:11."],
+    ["p p\np &p", "Compares the heap address in p with the address of p itself.", "p starts 0x5555…, just past the program's static data: the heap. &p starts 0x7fff…: p itself is on the stack, in make_sensor's frame."],
+    ["continue\np s\np *s", "Returns to main and looks at the Sensor.", "s holds the same address p did, and *s is {ready = 1 '\\001', reading = 42}."],
+    ["next\nnext\np reading", "Runs the NULL check and copies the field into reading.", "reading is 42, and GDB shows line 22, free(s)."],
+    ["next\np reading\ncontinue", "Frees the Sensor, checks the copy and finishes.", "reading is still 42. Then exited with code 052: 42 in octal."],
   ],
 };

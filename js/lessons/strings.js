@@ -39,10 +39,10 @@ int main(void)
     0x1190,
     0x1194,
   ],
-  build: String.raw`cc -std=c11 -Wall -Wextra -g -O0 strings.c -o strings
+  build: String.raw`clang -std=c11 -Wall -Wextra -g -O0 strings.c -o strings
 ./strings
 echo $?          # 3
-lldb ./strings`,
+gdb ./strings`,
   steps: [
     {
       pc: null,
@@ -114,20 +114,12 @@ lldb ./strings`,
     },
   ],
   sessNote: "Inspect the character bytes and step through the loop.",
-  lldb: [
-    [
-      "breakpoint set --file strings.c --line 15\nbreakpoint set --file strings.c --line 6\nrun",
-      "Stops after the character change, then in the length loop.",
-      "The arrow is on the call; name contains Adx followed by a zero byte.",
-    ],
-    [
-      "p name\np sizeof(name)\nmemory read --format x --size 1 --count 4 `&name[0]`",
-      "Shows the array, its size and the four bytes.",
-      "The size is 4; the bytes are 0x41 0x64 0x78 0x00 (A, d, x, terminator).",
-    ],
-    ["continue\np i\np p[i]", "Enters length and inspects its first character.", "i is 0 and p[i] is A."],
-    ["next\nnext\np i\np p[i]", "Runs one loop iteration and inspects the next character.", "i is 1 and p[i] is d."],
-    ["continue\ncontinue\np i\np p[i]", "Continues to the loop check for the terminator.", "At i = 3, p[i] is the zero byte."],
-    ["continue", "Finishes the function and the program.", "The process exits with status 3."],
+  gdb: [
+    ["break strings.c:15\nrun", "Stops after the character change, before the call.", "Breakpoint 1, main () at strings.c:15."],
+    ["p name\np sizeof(name)\nx/4xb name", "Shows the string, the array's size and its four bytes.", "\"Adx\", size 4, and the bytes 0x41 0x64 0x78 0x00: A, d, x and the zero byte."],
+    ["step\nnext\np i\np p[i]", "Steps into length, runs line 5, then looks at the first character.", "GDB shows length (p=0x7fff… \"Adx\"): it prints a char address as the string there. i is 0, and p[i] is 65 'A': the character's number, then the character."],
+    ["next\nnext\np i\np p[i]", "Runs one pass of the loop.", "i is 1 and p[i] is 100 'd'."],
+    ["break strings.c:8\ncontinue\np i\np p[i]", "Runs until the loop ends.", "i is 3 and p[i] is 0 '\\000': the zero byte."],
+    ["continue", "Finishes the function and the program.", "exited with code 03."],
   ],
 };

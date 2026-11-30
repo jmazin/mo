@@ -10,10 +10,10 @@ const LESSON_RUN = {
     return bytes[1] == 0x2A ? 0 : 1;
 }`,
   codeAddr: [null, 0x1140, 0x114f, 0x115f, 0x1163, 0x1174],
-  build: String.raw`cc -g -O0 byte_array.c -o byte_array
+  build: String.raw`clang -g -O0 byte_array.c -o byte_array
 ./byte_array
 echo $?          # 0: the check passed
-lldb ./byte_array`,
+gdb ./byte_array`,
   steps: [
     {
       pc: null,
@@ -60,45 +60,17 @@ lldb ./byte_array`,
     },
   ],
   sessNote: "Stop on line 3, before the array is set, then step and read the four bytes after each line.",
-  lldb: [
-    [
-      "breakpoint set --file byte_array.c --line 3",
-      "Sets a stop on line 3, before the array is initialized.",
-      "Breakpoint 1, on line 3.",
-    ],
-    [
-      "run",
-      "Launches the program as a process and runs it until the breakpoint.",
-      "Process <id> stopped, with the arrow on line 3. The arrow marks the line about to run.",
-    ],
-    [
-      "register read rip rsp",
-      "Shows the program counter (rip) and the stack pointer (rsp).",
-      "rip is an address in main's code. rsp is a stack address, nowhere near rip.",
-    ],
-    [
-      MEM4,
-      "Reads the array's four bytes, one byte each, in hex.",
-      "An address, then four bytes of whatever was left in that memory. They may not be zero yet.",
-    ],
-    ["next", "Runs line 3.", "The arrow moves to line 4."],
-    [MEM4, "Reads the same four bytes again.", "The same address, now 0x00 0x00 0x00 0x00."],
-    [
-      "disassemble --name main --mixed",
-      "Shows each C line with the machine instructions it became.",
-      "Line 4 is the instruction that stores $0x2a (on Apple silicon, a mov then a strb). The address beside it is the instruction's own address, not the array's.",
-    ],
-    [
-      "next\n" + MEM4,
-      "Runs line 4, then reads the bytes.",
-      "Same starting address. Only the second byte changed: 0x00 0x2a 0x00 0x00.",
-    ],
-    [
-      "next",
-      "Runs line 5, which returns from main.",
-      "You land in the startup code that called main (dyld on a Mac), shown as assembly because there's no C source for it.",
-    ],
-    ["register read eax", "Shows the register that carried main's return value.", "eax = 0."],
-    ["continue", "Lets the process finish.", "Process <id> exited with status = 0."],
+  gdb: [
+    ["break byte_array.c:3", "Sets a stop on line 3, before the array is set.", "Breakpoint 1 at 0x114f: file byte_array.c, line 3. Until the program runs, GDB shows the address as an offset into the program."],
+    ["run", "Starts the program as a process and runs it to the breakpoint.", "Breakpoint 1, main () at byte_array.c:3, then line 3 itself. The line GDB shows is the one about to run."],
+    ["info registers rip rsp", "Shows the program counter (rip) and the stack pointer (rsp).", "rip is 0x5555… <main+15>: an address in main's code. rsp starts 0x7fff…: a stack address, far from rip."],
+    ["x/4xb bytes", "Examines 4 bytes (b) in hex (x), starting at the array.", "An address, then four bytes of whatever was left in that memory. They may not be zero yet."],
+    ["next", "Runs line 3.", "GDB shows line 4, the next one to run."],
+    ["x/4xb bytes", "Examines the same four bytes again.", "The same address, now 0x00 0x00 0x00 0x00."],
+    ["disassemble /s main", "Shows each C line with the machine instructions it became.", "Line 4 is a single movb $0x2a at main+31, marked with an arrow because it runs next. Its address is the instruction's own, not the array's."],
+    ["next\nx/4xb bytes", "Runs line 4, then examines the bytes.", "Same address. Only the second byte changed: 0x00 0x2a 0x00 0x00."],
+    ["next", "Runs line 5, which returns from main.", "You land in __libc_start_call_main, the C library code that called main. GDB may warn that it can't find that file's source; that's fine."],
+    ["p $eax", "Prints the register that carried main's return value.", "$1 = 0. ($1 is GDB numbering its results.)"],
+    ["continue", "Lets the process finish.", "[Inferior 1 (process <id>) exited normally]: GDB's way of saying exit status 0."],
   ],
 };

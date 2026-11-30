@@ -23,9 +23,9 @@ const LESSON_LOCAL = {
     0x11a6,
     0x11a8,
   ],
-  build: String.raw`cc -std=c11 -Wall -Wextra -g -O0 counter.c -o counter
+  build: String.raw`clang -std=c11 -Wall -Wextra -g -O0 counter.c -o counter
 ./counter        # 1, 1
-lldb ./counter`,
+gdb ./counter`,
   steps: [
     {
       pc: 13,
@@ -68,7 +68,7 @@ lldb ./counter`,
       pc: 5,
       sp: ["next_count", 0xffc8],
       frames: [MAINC("1", "?", "caller"), NEXT(0x1186, "active", "not set yet")],
-      cap: "Second call. The new frame lands at the same addresses, with a new return address, 0x1186. `count` is a new variable and hasn't been set. If you peek with LLDB before line 5 runs, you'll usually see 1, the old value still in that slot, but C makes no promise about it.",
+      cap: "Second call. The new frame lands at the same addresses, with a new return address, 0x1186. `count` is a new variable and hasn't been set. If you peek with GDB before line 5 runs, you'll usually see 1, the old value still in that slot, but C makes no promise about it.",
     },
     {
       pc: 7,
@@ -97,31 +97,15 @@ lldb ./counter`,
     },
   ],
   sessNote: "Break on line 5 for the second call to see count before it's set.",
-  lldb: [
-    ["breakpoint set --file counter.c --line 13\nrun", "Stops at the first call in main.", "The arrow on line 13."],
-    ["step", "Follows the call into next_count.", "The arrow on line 5. count hasn't been set yet."],
-    [
-      "frame variable step count\np &count",
-      "Shows the parameter and the local, and where count lives.",
-      "step = 1. count is whatever is in that slot, possibly 0. Its address is a stack address close to rsp.",
-    ],
-    ["next\nnext\nframe variable count", "Runs line 5 and line 7.", "count = 1, with the arrow on line 8."],
-    ["breakpoint set --file counter.c --line 5", "Adds a stop for the second call, before count is set.", "Breakpoint 2."],
-    [
-      "finish",
-      "Returns to main.",
-      "Return value: 1. The arrow is still on line 13, because storing into first hasn't happened yet.",
-    ],
-    [
-      "continue\nframe variable step count\np &count",
-      "Runs into the second call and stops before line 5 runs.",
-      "Usually count = 1: the first call's value is still in the slot. It's the same address as before.",
-    ],
-    [
-      "next\nframe variable count\nnext\nframe variable count",
-      "Runs line 5, then line 7.",
-      "count = 0, then count = 1. A new variable in an old slot.",
-    ],
-    ["continue", "Lets the program finish.", "1, 1 printed, then exit status 0."],
+  gdb: [
+    ["break counter.c:13\nrun", "Stops at the first call in main.", "Breakpoint 1, main () at counter.c:13."],
+    ["step", "Follows the call into next_count.", "next_count (step=1) at counter.c:5. GDB shows the argument on the way in. count hasn't been set yet."],
+    ["p step\np count\np &count", "Shows the parameter, the local, and where count lives.", "step is 1. count is whatever was in that slot, often 0. Its address starts 0x7fff…: the stack."],
+    ["next\nnext\np count", "Runs line 5, then line 7.", "count is 1, and GDB shows line 8."],
+    ["break counter.c:5", "Adds a stop for the second call, before count is set.", "Breakpoint 2."],
+    ["finish", "Returns to main.", "Back on line 13, with Value returned is $… = 1. Storing it in first is the rest of line 13, still to run."],
+    ["continue\np step\np count\np &count", "Runs into the second call and stops before line 5 runs.", "Usually count is 1: the first call's value is still in the slot. Same address as before."],
+    ["next\np count\nnext\np count", "Runs line 5, then line 7.", "count is 0, then 1. A new variable in an old slot."],
+    ["continue", "Lets the program finish.", "1, 1 printed, then exited normally."],
   ],
 };

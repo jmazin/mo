@@ -7,8 +7,8 @@ const LESSON_VOL = {
   src: LOOP_SRC("volatile char device_ready = 0;"),
   abbrev: [[" to become 1...", "..."]],
   codeAddr: [null, null, null, null, null, 0x114d, 0x1151, null, null, 0x115d, null, null, null, null, 0x1166, 0x1172, 0x1179],
-  build: String.raw`cc -g -O1 volatile_memory.c -o volatile_memory
-lldb ./volatile_memory`,
+  build: String.raw`clang -g -O1 volatile_memory.c -o volatile_memory
+gdb ./volatile_memory`,
   steps: [
     {
       pc: 7,
@@ -24,7 +24,7 @@ lldb ./volatile_memory`,
       r3: "equal to 0",
       cap: "`je` jumps back to the `cmpb` at 0x115d. With `volatile`, the read is inside the loop, so every pass reads memory again. The PC goes back and forth between 0x115d and 0x1164.",
     },
-    { r3: "equal to 0", stat: READY("01"), cap: "Ctrl-C in LLDB, then `memory write` sets the byte at 0x4021 to 01." },
+    { r3: "equal to 0", stat: READY("01"), cap: "Ctrl-C in GDB, then `set var device_ready = 1` writes 01 into the byte at 0x4021." },
     {
       pc: 10,
       pcAddr: 0x1164,
@@ -43,20 +43,12 @@ lldb ./volatile_memory`,
     },
   ],
   sessNote: "Same -O1 build, with volatile on the declaration. Repeat the same pause and write.",
-  lldb: [
+  gdb: [
     ["run", "Starts the program.", "Waiting for device_ready to become 1..."],
-    ["Ctrl-C", "Pauses the process.", "Stopped on line 10, the while."],
-    [
-      "disassemble --frame",
-      "Shows the instructions for main.",
-      "A cmpb against device_ready, then a je that jumps back to that cmpb. The read is inside the loop.",
-    ],
-    ["p &device_ready\n" + MEM1, "Shows where the byte lives and reads it.", "An address in static data, and 0x00."],
-    ["memory write --format x --size 1 `&device_ready` 0x01\n" + MEM1, "Writes 1 into the byte, then reads it back.", "0x01."],
-    [
-      "continue",
-      "Resumes the loop.",
-      "The next pass reads 0x01, the loop ends, Ready! prints, and the process exits with status 0.",
-    ],
+    ["Ctrl-C", "Pauses the process.", "Program received signal SIGINT, on line 10, the while."],
+    ["disassemble", "Shows main's instructions.", "A cmpb against device_ready, then a je that jumps back to that cmpb. The read is inside the loop."],
+    ["p &device_ready\nx/1xb &device_ready", "Shows where the byte lives and examines it.", "An address in static data, and 0x00."],
+    ["set var device_ready = 1\nx/1xb &device_ready", "Writes 1 into the byte, then examines it.", "0x01."],
+    ["continue", "Resumes the loop.", "The next pass reads 0x01, the loop ends, Ready! prints, and the process exits normally."],
   ],
 };

@@ -64,7 +64,7 @@ function pick(id) {
   $("build").textContent = d.build;
   const ol = $("sess");
   ol.textContent = "";
-  d.lldb.forEach(([cmd, does, expect]) => {
+  d.gdb.forEach(([cmd, does, expect]) => {
     const li = document.createElement("li");
     const pre = document.createElement("pre");
     pre.textContent = cmd;

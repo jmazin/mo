@@ -51,10 +51,10 @@ int main(void)
     0x118c,
     0x1190,
   ],
-  build: String.raw`cc -std=c11 -Wall -Wextra -g -O0 sensor.c -o sensor
+  build: String.raw`clang -std=c11 -Wall -Wextra -g -O0 sensor.c -o sensor
 ./sensor
 echo $?          # 100
-lldb ./sensor`,
+gdb ./sensor`,
   steps: [
     {
       pc: null,
@@ -127,36 +127,12 @@ lldb ./sensor`,
     },
   ],
   sessNote: "Compare the copy's address and value with main's object, then follow a pointer back to that original.",
-  lldb: [
-    [
-      "breakpoint set --file sensor.c --line 20\nbreakpoint set --file sensor.c --line 8\nbreakpoint set --file sensor.c --line 13\nrun",
-      "Stops before the first call and inside both functions.",
-      "The arrow is on update_copy(sensor); sensor.reading is 99.",
-    ],
-    [
-      "p sensor\np sizeof(sensor)\np &sensor\np &sensor.reading",
-      "Shows the struct, its size and where reading is.",
-      "sizeof(sensor) is 8, and &sensor.reading is 4 bytes past &sensor.",
-    ],
-    [
-      "continue\np s\np &s\nup\np &sensor\ndown",
-      "Stops in update_copy and compares its parameter's address with the original.",
-      "The values match, but the addresses differ: s is a separate copy.",
-    ],
-    [
-      "next\np s.reading\nup\np sensor.reading\ndown",
-      "Increments the copy and checks both frames.",
-      "s.reading is 100; main's sensor.reading is still 99.",
-    ],
-    [
-      "continue\np p\np *p\np p->reading",
-      "Stops in update and inspects the pointer and target.",
-      "p holds the same address as &sensor; p->reading is 99.",
-    ],
-    [
-      "next\np p->reading\nfinish\np sensor.reading\ncontinue",
-      "Increments through the pointer, returns to main and finishes.",
-      "The original reading is 100; the process exits with status 100.",
-    ],
+  gdb: [
+    ["break sensor.c:20\nbreak sensor.c:8\nbreak sensor.c:13\nrun", "Stops before the first call and inside both functions.", "Breakpoint 1, main () at sensor.c:20."],
+    ["p sensor\np sizeof(sensor)\np &sensor\np &sensor.reading", "Shows the struct, its size, and where reading is.", "{ready = 1 '\\001', reading = 99}: GDB shows a char as its number and as a character. Size 8, and &sensor.reading is 4 bytes past &sensor."],
+    ["continue\np s\np &s\nup\np &sensor\ndown", "Stops in update_copy and compares its parameter's address with main's struct.", "The values match, but the addresses differ: s is a separate copy, lower on the stack."],
+    ["next\np s.reading\nup\np sensor.reading\ndown", "Increments the copy, then checks both frames.", "s.reading is 100; main's sensor.reading is still 99."],
+    ["continue\np p\np *p\np p->reading", "Stops in update and looks at the pointer and what it points at.", "p holds the same address as &sensor, and p->reading is 99."],
+    ["next\np p->reading\nfinish\np sensor.reading\ncontinue", "Increments through the pointer, returns to main and finishes.", "p->reading is 100, and so is main's sensor.reading. Then exited with code 0144: 100 in octal."],
   ],
 };

@@ -56,10 +56,10 @@ int main(void)
     17: "SP down 8",
     21: "SP up 8, ret",
   },
-  build: String.raw`cc -std=c11 -Wall -Wextra -g -O0 frames.c -o frames
+  build: String.raw`clang -std=c11 -Wall -Wextra -g -O0 frames.c -o frames
 ./frames
 echo $?          # 1: the value small returned
-lldb ./frames`,
+gdb ./frames`,
   steps: [
     {
       pc: null,
@@ -79,7 +79,7 @@ lldb ./frames`,
       pc: 5,
       sp: ["small", 0xffe0],
       frames: [SMAIN("?", "caller"), SMALL("not set yet", "active")],
-      cap: "The `call` stores the return address 0x1189 at 0xffe8 and jumps to `small`. small's opening `{` moves SP down 8 bytes. The compiler counted one int, gave it one 8-byte slot, and built that 8 into small's code before the program ever ran. SP lands on 0xffe0. A real build rounds these numbers its own way; the LLDB steps below show what yours does.",
+      cap: "The `call` stores the return address 0x1189 at 0xffe8 and jumps to `small`. small's opening `{` moves SP down 8 bytes. The compiler counted one int, gave it one 8-byte slot, and built that 8 into small's code before the program ever ran. SP lands on 0xffe0. A real build rounds these numbers its own way; the GDB steps below show what yours does.",
     },
     {
       pc: 6,
@@ -151,37 +151,13 @@ lldb ./frames`,
   ],
   sessNote:
     "Stop inside each function and compare how far SP moved. Then compare where the global big_size lives with main's local s.",
-  lldb: [
-    [
-      "breakpoint set --file frames.c --line 5\nbreakpoint set --file frames.c --line 11\nrun",
-      "Stops inside small first, and later inside big.",
-      "The arrow on line 5, inside small.",
-    ],
-    [
-      "register read rsp\np &a",
-      "Shows the top of the stack and where a lives.",
-      "Two stack addresses within a few bytes of each other.",
-    ],
-    [
-      "disassemble --name small",
-      "Shows small's instructions.",
-      "On Apple silicon: sub sp, sp, #16 near the top and add sp, sp, #16 before ret. 16, not 8, because SP stays a multiple of 16 there. On x86-64 there's usually no sub at all: a function that calls nothing is allowed to use the bytes just below SP without moving it.",
-    ],
-    [
-      "continue\nregister read rsp\np &buf[0]\np &buf[31]",
-      "Runs into big and shows where the array sits.",
-      "rsp is lower than it was in small. buf[31] is 31 bytes above buf[0].",
-    ],
-    [
-      "disassemble --name big",
-      "Shows big's instructions.",
-      "x86-64: sub rsp, 32, room for the 32 bytes of buf. Apple silicon: a bigger number, 64, because big also saves registers in its frame. Either way, more than small.",
-    ],
-    [
-      "finish\nnext\np big_size\np &big_size\np &s",
-      "Returns to main, runs the rest of line 19, then compares where the global and the local live.",
-      "big_size = 32. Its address is far from the stack, close to the program's own addresses: static data. s is a stack address in main's frame.",
-    ],
-    ["continue", "Lets the program finish.", "Process <id> exited with status = 1."],
+  gdb: [
+    ["break frames.c:5\nbreak frames.c:11\nrun", "Stops inside small first, and later inside big.", "Breakpoint 1, small () at frames.c:5."],
+    ["info registers rsp\np &a", "Shows the top of the stack and where a lives.", "Two stack addresses. &a is 4 bytes below rsp: small never moved rsp."],
+    ["disassemble small", "Shows small's instructions.", "push %rbp and mov %rsp,%rbp, but no sub. A function that calls nothing is allowed to use the bytes just below SP without moving it. The diagram moves SP anyway, so the frame is easy to see."],
+    ["continue\ninfo registers rsp\np &buf[0]\np &buf[31]", "Runs into big and shows where the array sits.", "rsp is lower than it was in small. buf[31] is 31 bytes above buf[0]. GDB also prints \"\" after each: it treats a char address as the start of a string."],
+    ["disassemble big", "Shows big's instructions.", "sub $0x20,%rsp near the top (0x20 is 32: room for buf) and add $0x20,%rsp just before ret. The compiler built the 32 into the code."],
+    ["finish\nnext\np big_size\np &big_size\np &s", "Returns to main, runs the rest of line 19, then compares where the global and the local live.", "Value returned is 32. big_size is 32, at an address that starts 0x5555…, near the program's code: static data. &s starts 0x7fff…: the stack."],
+    ["continue", "Lets the program finish.", "exited with code 01: the 1 that small returned."],
   ],
 };
