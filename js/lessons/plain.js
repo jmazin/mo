@@ -20,7 +20,7 @@ gdb ./volatile_memory`,
     {
       pc: 10,
       print: WAITING,
-      cap: "`printf` runs and the message appears. The PC reaches the loop.",
+      cap: "`puts` runs and the message appears. The PC reaches the loop.",
     },
     {
       pc: 10,

@@ -17,7 +17,7 @@ gdb ./volatile_memory`,
       stat: READY("00"),
       cap: "Same program, same `-O1`, with `volatile` on `device_ready`. It's still a global, in static data at 0x4021, and any function can use it.",
     },
-    { pc: 10, print: WAITING, cap: "`printf` runs and the message appears. The PC reaches the loop." },
+    { pc: 10, print: WAITING, cap: "`puts` runs and the message appears. The PC reaches the loop." },
     { pc: 10, pcAddr: 0x1164, r3: "equal to 0", cap: "`cmpb` at 0x115d reads the byte at 0x4021: 00, equal to 0." },
     {
       pc: 10,

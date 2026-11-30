@@ -236,7 +236,7 @@ ${decl}
 
 int main(void)
 {
-    printf("Waiting for device_ready to become 1...\n");
+    puts("Waiting for device_ready to become 1...");
 
 
     while (device_ready == 0)
