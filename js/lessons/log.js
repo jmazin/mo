@@ -29,10 +29,16 @@ lldb ./log`,
       cap: "The process starts in the C library's startup code, not in `main`. None of our functions has run yet, so the stack below 0x10000 is still free.",
     },
     {
+      pc: 9,
+      sp: ["main", 0xfff8],
+      frames: [frame("main", "active", [[0xfff8, START]])],
+      cap: "Startup code calls `main`. The call stores the return address at 0xfff8, so `main` knows where to go back to when it's done, and SP moves down to that slot. The PC jumps to main's first instruction.",
+    },
+    {
       pc: 10,
       sp: ["main", 0xfff0],
       frames: [LMAIN("active")],
-      cap: "Startup code calls `main`. The `call` stores the return address at 0xfff8, and main's `{` moves SP down one more slot, to 0xfff0, just as in Running a program. There, that slot held `bytes`. Here `main` has no variables, so the slot is padding: SP has to be a multiple of 16 when a function makes a call, and 0xfff8 isn't. Those two slots are main's whole frame. `main` is about to call `log_message`, which takes no arguments and returns nothing, so this call is only about where execution goes and how it gets back.",
+      cap: "main's `{` moves SP down one more slot, to 0xfff0, just as in Running a program. There, that slot held `bytes`. Here `main` has no variables, so the slot is padding: SP has to be a multiple of 16 when a function makes a call, and 0xfff8 isn't. Those two slots are main's whole frame. `main` is about to call `log_message`, which takes no arguments and returns nothing, so this call is only about where execution goes and how it gets back.",
     },
     {
       pc: 5,
