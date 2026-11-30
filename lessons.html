@@ -348,6 +348,7 @@
         <button class="nb" id="next">Next</button>
         <span id="ctr"></span>
       </div>
+      <p class="note">The highlight shows where execution is paused; the diagram shows the current state. Execution can pause partway through a line.</p>
       <p id="cap"></p>
       <div id="term"></div>
 
@@ -551,6 +552,36 @@
           [0xfff0, "sensors: " + pointer],
           [0xffe8, "reading: " + reading],
           [0xffe0, ""],
+        ]);
+
+      const STRING_MAIN = (name, count, kind) =>
+        frame("main", kind, [
+          [0xfff8, START],
+          [0xfff0, name],
+          [0xffe8, ""],
+          [0xffe0, "n: " + count],
+        ]);
+      const STRING_LENGTH = (i, kind) =>
+        frame("length", kind, [
+          [0xffd8, "return to: 0x1190"],
+          [0xffd0, "p: 0xfff0"],
+          [0xffc8, "i: " + i],
+        ]);
+
+      // Three four-byte integers occupy twelve bytes across two eight-byte rows here.
+      const ARRAY_MAIN = (firstTwo, third, total, kind) =>
+        frame("main", kind, [
+          [0xfff8, START],
+          [0xfff0, third],
+          [0xffe8, firstTwo],
+          [0xffe0, "total: " + total],
+        ]);
+
+      const ARRAY_PRINT = (i, kind) =>
+        frame("print_scores", kind, [
+          [0xffd8, "return to: 0x1190"],
+          [0xffd0, "scores: 0xffe8"],
+          [0xffc8, "i: " + i],
         ]);
 
       const COUNTER_SRC = (decl) => String.raw`#include <stdio.h>
@@ -1565,6 +1596,113 @@ lldb ./pointer`,
           ],
         },
         {
+          id: "arrays",
+          tab: "Arrays",
+          r3: "eax",
+          title: "array.c",
+          src: String.raw`#include <stdio.h>
+
+void print_scores(const int *scores)
+{
+    for (int i = 0; i < 3; i++)
+        printf("%d\n", scores[i]);
+}
+
+int main(void)
+{
+    int scores[3] = {10, 20, 30};
+    scores[1] = 49;
+    print_scores(scores);
+    int total = scores[0] + scores[1] + scores[2];
+    return total;
+}`,
+          codeAddr: [null, null, null, 0x1140, 0x1144, 0x1150, 0x1160, null, null, 0x1170, 0x1174, 0x1180, 0x1188, 0x1190, 0x11a0, 0x11a4],
+          build: String.raw`cc -std=c11 -Wall -Wextra -g -O0 array.c -o array
+./array          # prints 10, 49, 30, each on its own line
+echo $?          # 89
+lldb ./array`,
+          steps: [
+            {
+              pc: null,
+              where: "startup code",
+              note: "PC: startup code, not our program yet",
+              sp: ["startup", 0x10000],
+              cap: "An array holds a fixed number of elements of the same type, stored next to one another. This program creates three integers, changes one, passes the array to a function that prints each value, and adds them.",
+            },
+            {
+              pc: 11,
+              sp: ["main", 0xffe0],
+              frames: [ARRAY_MAIN("scores[0..1]: unset", "scores[2]: unset", "unset", "active")],
+              cap: "Startup calls main. In this example each int occupies four bytes, so the three-element array needs twelve bytes in main's frame. The diagram groups memory into eight-byte rows: two scores fit in the lower row and the third is in the row above it.",
+            },
+            {
+              pc: 12,
+              frames: [ARRAY_MAIN("[0]: 10 | [1]: 20", "[2]: 30", "unset", "active")],
+              cap: "The initializer stores 10, 20 and 30 in order. Indexes start at 0: `scores[0]` is first, `scores[1]` is second, and `scores[2]` is third. The array has three elements, not four.",
+            },
+            {
+              pc: 13,
+              frames: [ARRAY_MAIN("[0]: 10 | [1]: 49", "[2]: 30", "unset", "active")],
+              cap: "`scores[1] = 49` changes only the second element. In this example the elements start at 0xffe8, 0xffec and 0xfff0. Higher addresses appear higher in the diagram; within a row, the lower address is on the left.",
+            },
+            {
+              pc: 5,
+              sp: ["print_scores", 0xffc8],
+              frames: [ARRAY_MAIN("[0]: 10 | [1]: 49", "[2]: 30", "unset", "caller"), ARRAY_PRINT("unset", "active")],
+              arrow: [0xffd0, 0xffe8],
+              cap: "`print_scores(scores)` passes the address of the first element. The function's parameter is a pointer to the same array, not a copy of all three integers. `const int *` means the function won't change the integers through this pointer.",
+            },
+            {
+              pc: 6,
+              frames: [ARRAY_MAIN("[0]: 10 | [1]: 49", "[2]: 30", "unset", "caller"), ARRAY_PRINT("0", "active")],
+              cap: "The loop starts at i = 0. `scores[i]` selects the first element, 10. The highlighted `printf` is about to print it, followed by a newline.",
+            },
+            {
+              pc: 6,
+              frames: [ARRAY_MAIN("[0]: 10 | [1]: 49", "[2]: 30", "unset", "caller"), ARRAY_PRINT("1", "active")],
+              print: "10",
+              cap: "After printing 10, the loop increments i to 1. The next `printf` reads the second element, 49. Each call to `printf` briefly has its own library frame; those frames are omitted here.",
+            },
+            {
+              pc: 6,
+              frames: [ARRAY_MAIN("[0]: 10 | [1]: 49", "[2]: 30", "unset", "caller"), ARRAY_PRINT("2", "active")],
+              print: "49",
+              cap: "After printing 49, i becomes 2. `scores[2]` selects the third element, 30, for the next call.",
+            },
+            {
+              pc: 14,
+              sp: ["main", 0xffe0],
+              frames: [ARRAY_MAIN("[0]: 10 | [1]: 49", "[2]: 30", "unset", "active"), ARRAY_PRINT("3", "ghost")],
+              arrow: null,
+              print: "30",
+              cap: "The function prints 30, increments i to 3 and exits the loop. It returns to main; the original array is unchanged. Here the function is written specifically for three elements. A reusable version could also receive the array's length.",
+            },
+            {
+              pc: 15,
+              r3: ["89", "sum"],
+              frames: [ARRAY_MAIN("[0]: 10 | [1]: 49", "[2]: 30", "89", "active"), ARRAY_PRINT("3", "ghost")],
+              cap: "The addition reads all three elements: 10 + 49 + 30 = 89. Valid indexes are 0, 1 and 2. Accessing `scores[3]` would be out of bounds and have undefined behavior; the loop checks `i < 3` before accessing an element.",
+            },
+            {
+              pc: null,
+              where: "startup code",
+              note: "PC: back in the startup code",
+              sp: ["startup", 0x10000],
+              frames: [ARRAY_MAIN("[0]: 10 | [1]: 49", "[2]: 30", "89", "ghost"), ARRAY_PRINT("3", "ghost")],
+              exit: 89,
+              cap: "Main returns 89 and its local array goes out of scope. The four-byte int size and addresses shown are illustrative; array elements are contiguous on every C implementation.",
+            },
+          ],
+          sessNote: "Inspect the array, then follow its address into the print loop. Addresses and int size depend on the build.",
+          lldb: [
+            ["breakpoint set --file array.c --line 12\nbreakpoint set --file array.c --line 6\nrun", "Stops after initialization, then at each print call.", "The first stop is before scores[1] changes."],
+            ["p scores\np sizeof(scores)\np &scores[0]\np &scores[1]\np &scores[2]", "Shows the values, size and element addresses.", "The addresses increase by sizeof(int); the array is 3 * sizeof(int) bytes."],
+            ["next\np scores\ncontinue\np i\np scores[i]", "Changes the second element and enters the first loop iteration.", "The array is {10, 49, 30}; i is 0 and scores[i] is 10."],
+            ["continue\np i\np scores[i]\ncontinue\np i\np scores[i]", "Stops at the next two print calls.", "i is 1 with value 49, then 2 with value 30."],
+            ["continue", "Prints the final value and finishes.", "The program prints 10, 49 and 30 on separate lines, then exits with status 89."],
+          ],
+        },
+        {
           id: "structs",
           tab: "Structs and memory",
           r3: "rdi",
@@ -1762,6 +1900,113 @@ lldb ./sensors`,
             ["continue\np p\np *p", "Follows the call and inspects the pointer and target.", "p holds the same address as &sensors[1]; its reading is 10."],
             ["next\np p->reading", "Runs the field update.", "The second reading is 11."],
             ["finish\np sensors[0]\np sensors[1]\ncontinue", "Returns to main, compares the elements, then finishes.", "The first element remains {1, 42}; the second has reading 11. The process exits with status 11."],
+          ],
+        },
+        {
+          id: "strings",
+          tab: "Strings and character arrays",
+          r3: "rax",
+          title: "strings.c",
+          src: String.raw`#include <stddef.h>
+
+size_t length(const char *p)
+{
+    size_t i = 0;
+    while (p[i] != '\0')
+        i++;
+    return i;
+}
+
+int main(void)
+{
+    char name[] = "Ada";
+    name[2] = 'x';
+    size_t n = length(name);
+    return (int)n;
+}`,
+          codeAddr: [null, null, null, 0x1140, 0x1144, 0x114c, 0x1154, 0x115c, 0x1160, null, null, 0x1170, 0x1174, 0x117c, 0x1188, 0x1190, 0x1194],
+          build: String.raw`cc -std=c11 -Wall -Wextra -g -O0 strings.c -o strings
+./strings
+echo $?          # 3
+lldb ./strings`,
+          steps: [
+            {
+              pc: null,
+              where: "startup code",
+              note: "PC: startup code, not our program yet",
+              sp: ["startup", 0x10000],
+              cap: "A C string is a sequence of characters ending with a zero byte, written `\\0`. We'll create a character array, change one array element, and count its characters without counting the terminator.",
+            },
+            {
+              pc: 13,
+              sp: ["main", 0xffe0],
+              frames: [STRING_MAIN("name: unset", "unset", "active")],
+              cap: "Startup calls main. `name` will be a local character array. The diagram groups it into an eight-byte stack row, but the array itself needs only four bytes in this example.",
+            },
+            {
+              pc: 14,
+              frames: [STRING_MAIN("name: A d a | \\0", "unset", "active")],
+              cap: "`char name[] = \"Ada\"` creates an array of four chars: A, d, a and the terminating zero byte. From left to right in this row they occupy 0xfff0 through 0xfff3. The array's size is 4; its string length is 3.",
+            },
+            {
+              pc: 15,
+              frames: [STRING_MAIN("name: A d x | \\0", "unset", "active")],
+              cap: "`name[2] = 'x'` changes the third character at 0xfff2. The array now holds the string Adx. The zero byte remains in place.",
+            },
+            {
+              pc: 5,
+              sp: ["length", 0xffc8],
+              frames: [STRING_MAIN("name: A d x | \\0", "unset", "caller"), STRING_LENGTH("unset", "active")],
+              arrow: [0xffd0, 0xfff0],
+              cap: "In `length(name)`, the array expression supplies the address of its first character. The function's pointer parameter `p` receives that address and points into the same array; no string is copied. `const char *p` lets this function read characters through p but not change them through p. It doesn't make main's array immutable.",
+            },
+            {
+              pc: 6,
+              frames: [STRING_MAIN("name: A d x | \\0", "unset", "caller"), STRING_LENGTH("0", "active")],
+              cap: "The index starts at 0. `p[i]` means the character at `p + i`, so `p[0]` reads A at 0xfff0. It isn't zero, and the loop continues.",
+            },
+            {
+              pc: 6,
+              frames: [STRING_MAIN("name: A d x | \\0", "unset", "caller"), STRING_LENGTH("1", "active")],
+              cap: "After incrementing i, the loop reads `p[1]`: d at 0xfff1. It's not the terminator, so the loop continues.",
+            },
+            {
+              pc: 6,
+              frames: [STRING_MAIN("name: A d x | \\0", "unset", "caller"), STRING_LENGTH("2", "active")],
+              cap: "At i = 2, `p[2]` reads x at 0xfff2. That isn't zero either.",
+            },
+            {
+              pc: 8,
+              frames: [STRING_MAIN("name: A d x | \\0", "unset", "caller"), STRING_LENGTH("3", "active")],
+              cap: "At i = 3, `p[3]` reads the zero byte at 0xfff3, so the loop stops and returns 3. The terminator marks the end but isn't included in the string length.",
+            },
+            {
+              pc: 16,
+              sp: ["main", 0xffe0],
+              r3: ["3", "return value"],
+              frames: [STRING_MAIN("name: A d x | \\0", "3", "active"), STRING_LENGTH("3", "ghost")],
+              arrow: null,
+              cap: "Main receives 3 in `n`. The array still has four bytes, including its terminator. The function takes a pointer, so it needs a zero byte within the accessible array; otherwise the loop would read past the array and have undefined behavior.",
+            },
+            {
+              pc: null,
+              where: "startup code",
+              note: "PC: back in the startup code",
+              sp: ["startup", 0x10000],
+              frames: [STRING_MAIN("name: A d x | \\0", "3", "ghost"), STRING_LENGTH("3", "ghost")],
+              arrow: null,
+              exit: 3,
+              cap: "Main returns 3, and its local array goes out of scope. A string's length counts the characters before the zero byte; its array capacity also needs room for that byte.",
+            },
+          ],
+          sessNote: "Inspect the character bytes and step through the loop. The exact addresses vary by build.",
+          lldb: [
+            ["breakpoint set --file strings.c --line 15\nbreakpoint set --file strings.c --line 6\nrun", "Stops after the character change, then in the length loop.", "The arrow is on the call; name contains Adx followed by a zero byte."],
+            ["p name\np sizeof(name)\nmemory read --format x --size 1 --count 4 `&name[0]`", "Shows the array, its size and the four bytes.", "The size is 4; the bytes are 0x41 0x64 0x78 0x00 (A, d, x, terminator)."],
+            ["continue\np i\np p[i]", "Enters length and inspects its first character.", "i is 0 and p[i] is A."],
+            ["next\nnext\np i\np p[i]", "Runs one loop iteration and inspects the next character.", "i is 1 and p[i] is d."],
+            ["continue\ncontinue\np i\np p[i]", "Continues to the loop check for the terminator.", "At i = 3, p[i] is the zero byte."],
+            ["continue", "Finishes the function and the program.", "The process exits with status 3."],
           ],
         },
         {
@@ -2584,7 +2829,8 @@ lldb ./heap_array`,
           b.classList.toggle("on", b.dataset.id === id);
           if (b.dataset.id === id) b.scrollIntoView({ block: "nearest", inline: "nearest" });
         });
-        $("src").textContent = "// " + d.title + "\n" + d.src;
+        $("srcTitle").textContent = "The code: " + d.title;
+        $("src").textContent = d.src;
         $("build").textContent = d.build;
         const ol = $("sess");
         ol.textContent = "";
