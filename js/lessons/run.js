@@ -32,7 +32,7 @@ lldb ./byte_array`,
       pc: 3,
       sp: ["main", 0xfff0],
       frames: [RUN_MAIN("not set yet", "active")],
-      cap: "`main` moves SP down one more slot, to 0xfff0, to make room for `bytes`. These two slots are main's frame: where to return to, plus main's local variables. The frame lasts until `main` returns. Line 3 hasn't run yet, so `bytes` has no values.",
+      cap: "main's `{` moves SP down one more slot, to 0xfff0, to make room for `bytes`. These two slots are main's frame: where to return to, plus main's local variables. The frame lasts until `main` returns. Line 3 hasn't run yet, so `bytes` has no values.",
     },
     {
       pc: 4,

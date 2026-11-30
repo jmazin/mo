@@ -267,11 +267,19 @@ function drawBlock(name, kind, items, sub) {
 }
 
 // A pointer: from the right of the pointer's row, up the right edge of the boxes, into the row it points at.
-function drawPointer(y1, y2) {
+// Where a slot's label ends, so the pointer arrow can start and end just past the text instead of crossing it
+function labelEnd(label) {
+  const t = el("text", { class: "ts", x: WX + 98, y: -100 }, label);
+  const end = WX + 98 + t.getComputedTextLength();
+  t.remove();
+  return end;
+}
+
+function drawPointer(y1, y2, fromLabel, toLabel) {
   const g = group(""),
-    xr = WX + 222,
-    x1 = WX + 170,
-    x2 = WX + 150,
+    x1 = labelEnd(fromLabel) + 4,
+    x2 = labelEnd(toLabel) + 4,
+    xr = Math.min(WX + 228, Math.max(WX + 222, x1 + 8, x2 + 14)),
     dir = y2 < y1 ? -1 : 1;
   el(
     "path",
@@ -362,11 +370,6 @@ function drawVisualization(d, s) {
       { class: "th", x: WX + 10, y: rowY(sp) + ROW_H / 2, "dominant-baseline": "central", style: "font-size:12px" },
       "SP ▸",
     );
-  if (s.arrow) {
-    const targetIndex = s.stat.findIndex(([a]) => a === s.arrow[1]);
-    const targetY = targetIndex < 0 ? rowY(s.arrow[1]) : staticY0 + targetIndex * ROW_H;
-    drawPointer(rowY(s.arrow[0]) + ROW_H / 2, targetY + ROW_H / 2);
-  }
   const freeRow = Math.max(rowY(lowest) + ROW_H * 3, ROW_Y0 + ROW_H * 6);
   if (freeRow < rulerEnd)
     el(
@@ -397,6 +400,21 @@ function drawVisualization(d, s) {
         "heap: nothing allocated",
       );
     }
+  }
+
+  // Drawn last, so the heap and static blocks don't cover it
+  if (s.arrow) {
+    const targetIndex = s.stat.findIndex(([a]) => a === s.arrow[1]);
+    const targetY = targetIndex < 0 ? rowY(s.arrow[1]) : staticY0 + targetIndex * ROW_H;
+    const labelAt = (addr) => {
+      const row = s.frames
+        .filter((f) => f.kind !== "ghost")
+        .flatMap((f) => f.rows)
+        .concat(s.stat)
+        .find(([a]) => a === addr);
+      return row ? row[1] : "";
+    };
+    drawPointer(rowY(s.arrow[0]) + ROW_H / 2, targetY + ROW_H / 2, labelAt(s.arrow[0]), labelAt(s.arrow[1]));
   }
 
   // Stored program with an address column. Long listings get tighter line spacing so they fit.

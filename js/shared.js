@@ -54,14 +54,14 @@ const RUN_MAIN = (bytes, kind) =>
 const LMAIN = (kind) =>
   frame("main", kind, [
     [0xfff8, START],
-    [0xfff0, ""],
+    [0xfff0, "pad"],
   ]);
 
 // First function. log_message pads its frame the same way, for its own call to puts.
 const LLOG = (ret, kind) =>
   frame("log_message", kind, [
     [0xffe8, "return to: " + hex(ret)],
-    [0xffe0, ""],
+    [0xffe0, "pad"],
   ]);
 const LPUTS = (kind) =>
   frame("puts", kind, [
@@ -97,7 +97,7 @@ const MAINC = (first, second, kind) =>
     [0xfff8, START],
     [0xfff0, "first: " + first],
     [0xffe8, "second: " + second],
-    [0xffe0, ""],
+    [0xffe0, "pad"],
   ]);
 const NEXT = (ret, kind, count) =>
   frame(
@@ -153,7 +153,7 @@ const SENSORS_MAIN = (first, second, kind) =>
     [0xfff8, START],
     [0xfff0, "[1]: " + second],
     [0xffe8, "[0]: " + first],
-    [0xffe0, ""],
+    [0xffe0, "pad"],
   ]);
 const SENSORS_UPDATE = (kind) =>
   frame("update", kind, [
@@ -166,7 +166,7 @@ const HEAP_MAIN = (pointer, reading, kind) =>
     [0xfff8, START],
     [0xfff0, "s: " + pointer],
     [0xffe8, "reading: " + reading],
-    [0xffe0, ""],
+    [0xffe0, "pad"],
   ]);
 const HEAP_MAKE = (pointer, kind) =>
   frame("make_sensor", kind, [
@@ -179,15 +179,15 @@ const HEAP_ARRAY_MAIN = (pointer, reading, kind) =>
     [0xfff8, START],
     [0xfff0, "sensors: " + pointer],
     [0xffe8, "reading: " + reading],
-    [0xffe0, ""],
+    [0xffe0, "pad"],
   ]);
 
 const STRING_MAIN = (name, count, kind) =>
   frame("main", kind, [
     [0xfff8, START],
     [0xfff0, name],
-    [0xffe8, ""],
-    [0xffe0, "n: " + count],
+    [0xffe8, "n: " + count],
+    [0xffe0, "pad"],
   ]);
 const STRING_LENGTH = (i, kind) =>
   frame("length", kind, [

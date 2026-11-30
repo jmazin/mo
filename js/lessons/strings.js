@@ -55,7 +55,7 @@ lldb ./strings`,
       pc: 13,
       sp: ["main", 0xffe0],
       frames: [STRING_MAIN("name: not set", "not set", "active")],
-      cap: "Startup code calls `main`. `name` needs 4 bytes and gets the slot at 0xfff0; `n` gets 0xffe0. Nothing is stored yet.",
+      cap: "Startup code calls `main`. `name` needs 4 bytes and gets the slot at 0xfff0; `n` gets 0xffe8. Nothing is stored yet.",
     },
     {
       pc: 14,
