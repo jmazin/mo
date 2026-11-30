@@ -59,7 +59,7 @@ lldb ./byte_array`,
       cap: "`main` returns. SP moves back up past main's slots to 0x10000, and `ret` jumps to the address that was stored at 0xfff8. The startup code hands the 0 to the OS as the exit status. The bytes are still in memory, but nothing owns them now.",
     },
   ],
-  sessNote: "Lesson 0. Stop on line 3, before the array is set, then step and read the four bytes after each line.",
+  sessNote: "Stop on line 3, before the array is set, then step and read the four bytes after each line.",
   lldb: [
     [
       "breakpoint set --file byte_array.c --line 3",

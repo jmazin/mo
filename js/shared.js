@@ -130,16 +130,16 @@ const ADDAT = (kind) =>
     [0xffe0, "p: 0xfff0"],
   ]);
 
-// One eight-byte row holds the whole Sensor in this example layout.
+// One eight-byte row holds the whole Sensor: ready, 3 bytes of padding, reading.
 const SENSOR_MAIN = (value, kind) =>
   frame("main", kind, [
     [0xfff8, START],
-    [0xfff0, value],
+    [0xfff0, "sensor: " + value],
   ]);
 const SENSOR_COPY = (value, kind) =>
   frame("update_copy", kind, [
     [0xffe8, "return to: 0x1180"],
-    [0xffe0, value],
+    [0xffe0, "s: " + value],
   ]);
 const SENSOR_UPDATE = (kind) =>
   frame("update", kind, [
@@ -147,7 +147,7 @@ const SENSOR_UPDATE = (kind) =>
     [0xffe0, "p: 0xfff0"],
   ]);
 
-// Each row holds one Sensor; array elements increase in address order.
+// Each row holds one Sensor. sensors[0] is at the lower address, so it's the lower row.
 const SENSORS_MAIN = (first, second, kind) =>
   frame("main", kind, [
     [0xfff8, START],

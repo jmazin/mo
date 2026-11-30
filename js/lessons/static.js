@@ -77,7 +77,7 @@ lldb ./counter_static`,
       cap: "Output: 1, 2. `count` had the same address on both calls, and its value carried over. One keyword changed `count`'s lifetime from one call to the whole process.",
     },
   ],
-  sessNote: "Lesson 1, section 3. Compare the address of step (stack) with the address of count (static data).",
+  sessNote: "Compare the address of step (stack) with the address of count (static data).",
   lldb: [
     [
       "breakpoint set --file counter_static.c --line 7\nrun",

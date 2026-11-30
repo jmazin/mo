@@ -143,8 +143,14 @@ function drawProcessor(d, s, x, w) {
     const bx = narrow ? x + 8 + k * (bw + 6) : x + 8,
       y = narrow ? 76 : 84 + k * 46;
     el("rect", { class: "box", x: bx, y, width: bw, height: 40, rx: 4, "stroke-width": 0.5 });
-    el("text", { class: "ts", x: bx + 8, y: y + 12, "dominant-baseline": "central" }, label);
-    el("text", { class: "ts mono", x: bx + bw - 8, y: y + 12, "text-anchor": "end", "dominant-baseline": "central" }, regs[k][1]);
+    const name = el("text", { class: "ts", x: bx + 8, y: y + 12, "dominant-baseline": "central" }, label);
+    const side = el(
+      "text",
+      { class: "ts mono", x: bx + bw - 8, y: y + 12, "text-anchor": "end", "dominant-baseline": "central" },
+      regs[k][1],
+    );
+    // Drop the small label when the box is too narrow for both, rather than overlap them
+    if (name.getComputedTextLength() + side.getComputedTextLength() + 22 > bw) side.remove();
     el(
       "text",
       { class: "t mono", x: bx + 8, y: y + 29, "dominant-baseline": "central", style: `font-size:${narrow ? 12 : 13}px` },
@@ -388,7 +394,7 @@ function drawVisualization(d, s) {
       el(
         "text",
         { class: "ts", x: WX + 98, y: staticY0 + ROW_H / 2, "dominant-baseline": "central" },
-        "heap: no live allocation",
+        "heap: nothing allocated",
       );
     }
   }

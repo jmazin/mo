@@ -32,7 +32,7 @@ lldb ./log`,
       pc: 10,
       sp: ["main", 0xfff0],
       frames: [LMAIN("active")],
-      cap: "Startup code calls `main`. The `call` stores the return address at 0xfff8, and `main` moves SP down one more slot, to 0xfff0. That slot stays empty: the CPU wants SP at a multiple of 16 when making a call. Those two slots are main's whole frame. `main` is about to call `log_message`, which takes no arguments and returns nothing, so this call is only about where execution goes and how it gets back.",
+      cap: "Startup code calls `main`. The `call` stores the return address at 0xfff8, and `main` moves SP down one more slot, to 0xfff0. That slot stays empty: the calling convention, the rules functions agree on, says SP must be a multiple of 16 when a function makes a call. Those two slots are main's whole frame. `main` is about to call `log_message`, which takes no arguments and returns nothing, so this call is only about where execution goes and how it gets back.",
     },
     {
       pc: 5,

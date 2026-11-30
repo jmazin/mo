@@ -15,7 +15,7 @@ lldb ./volatile_memory`,
       sp: ["main", 0xfff0],
       frames: [LMAIN("active")],
       stat: READY("00"),
-      cap: "`device_ready` is a global, so it lives in static data at 0x4021, not in main's frame. That's the same place the `static` `count` lived in lesson 1: static data holds every variable that lasts for the whole run. The difference is who can use it. `count` could only be used inside `next_count`; a global can be used by any function. This build uses `-O1`, so the compiler is allowed to rearrange things.",
+      cap: "`device_ready` is a global, so it lives in static data at 0x4021, like the `static` `count` in Static count. The difference: any function can use a global. This build uses `-O1`, so the compiler is allowed to rearrange things.",
     },
     {
       pc: 10,
