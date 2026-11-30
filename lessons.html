@@ -365,7 +365,8 @@
         be much longer and different on every run. Compare the layout and the order of events. On Apple silicon, use
         <code>pc</code>, <code>sp</code> and <code>x0</code> where these steps say <code>rip</code>, <code>rsp</code> and
         <code>eax</code>. LLDB will also show the compiler saving a frame pointer (<code>rbp</code> or <code>fp</code>) in each
-        frame; the diagram leaves that bookkeeping out.
+        frame; the diagram leaves that bookkeeping out. The exact instructions depend on the compiler and the chip, so your
+        disassembly may not match the descriptions line for line.
       </p>
     </div>
 
@@ -650,20 +651,26 @@ lldb ./byte_array`,
               cap: "The program is a file on disk. Launching it creates a process, p1, with its own working data. The OS loads the stored program, and the CPU starts in the C library's startup code, not in `main`. Startup's own frames sit above 0x10000; everything below is free.",
             },
             {
+              pc: 2,
+              sp: ["main", 0xfff8],
+              frames: [frame("main", "active", [[0xfff8, START]])],
+              cap: "Startup code calls `main`. The call stores the return address at 0xfff8, so `main` knows where to go back to when it's done, and SP moves down to that slot. The PC jumps to main's first instruction.",
+            },
+            {
               pc: 3,
               sp: ["main", 0xfff0],
               frames: [RUN_MAIN("not set yet", "active")],
-              cap: "Startup code calls `main`. The call stores the return address at 0xfff8, and `main` moves SP down one slot, to 0xfff0, to make room for `bytes`. Those two slots are main's frame: the stack space one call of a function gets, holding where to return to and the function's local variables. It lasts until the function returns. The space for `bytes` exists now, but line 3 hasn't run, so `bytes` has no values yet.",
+              cap: "`main` moves SP down one more slot, to 0xfff0, to make room for `bytes`. These two slots are main's frame: where to return to, plus main's local variables. The frame lasts until `main` returns. Line 3 hasn't run yet, so `bytes` has no values.",
             },
             {
               pc: 4,
               frames: [RUN_MAIN("00 00 00 00", "active")],
-              cap: "Line 3 runs and the four bytes at 0xfff0 to 0xfff3 become zero. (The compiler does it by calling `memset`, which is a function call with its own frame below main's, already gone.) PC moves to 0x115f, line 4.",
+              cap: "Line 3 runs and the array's four bytes become zero. PC moves to 0x115f, line 4.",
             },
             {
               pc: 5,
               frames: [RUN_MAIN("00 2a 00 00", "active")],
-              cap: "Line 4 is one instruction, stored at 0x115f. It writes 0x2a to 0xfff1, the second byte of the array. One address for the instruction, another for the data.",
+              cap: "Line 4's code is stored at 0x115f. It writes 0x2a to 0xfff1, the second byte of the array. One address for the code, another for the data.",
             },
             {
               r3: "0",
@@ -685,7 +692,7 @@ lldb ./byte_array`,
             [
               "breakpoint set --file byte_array.c --line 3",
               "Sets a stop on line 3, before the array is initialized.",
-              "Breakpoint 1, at main + 15, line 3.",
+              "Breakpoint 1, on line 3.",
             ],
             [
               "run",
@@ -707,7 +714,7 @@ lldb ./byte_array`,
             [
               "disassemble --name main --mixed",
               "Shows each C line with the machine instructions it became.",
-              "Line 3 calls memset. Line 4 is a single movb instruction that writes $0x2a, at main + 31. Its address is the instruction's own address, not the array's.",
+              "Line 4 is the instruction that stores $0x2a (on Apple silicon, a mov then a strb). The address beside it is the instruction's own address, not the array's.",
             ],
             [
               "next\n" + MEM4,
@@ -2805,6 +2812,8 @@ lldb ./heap_array`,
         };
         if (s.exit !== undefined) dim("[process exited with status " + s.exit + "]");
         else if (!s.out.length) dim("(no output yet)");
+        // A program that never prints gets no terminal until it exits
+        term.hidden = s.exit === undefined && !d.states.some((x) => x.out.length);
         $("ctr").textContent = i + 1 + " / " + d.states.length;
         $("prev").disabled = i === 0;
         $("next").disabled = i === d.states.length - 1;
