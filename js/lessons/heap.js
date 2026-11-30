@@ -65,7 +65,7 @@ lldb ./heap_sensor`,
       note: "PC: startup code, not our program yet",
       sp: ["startup", 0x10000],
       stat: [],
-      cap: "So far every variable has lived in a frame or in static data. A frame is popped when its function returns, so a function can't hand back the address of one of its locals: that memory belongs to no one afterward. Here `make_sensor` creates a Sensor that outlives it, in the heap.",
+      cap: "So far every variable has lived in a frame or in static data. A frame is popped when its function returns, so `make_sensor` can't hand back the address of a local. Static data outlives every call, but it's laid out before the program runs: one slot per variable, so a `static` Sensor would be the same Sensor on every call. The heap is memory the program asks for while it runs, a new block each time, kept until it's freed.",
     },
     {
       pc: 19,
