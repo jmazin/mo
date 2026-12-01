@@ -34,16 +34,10 @@ gdb ./counter`,
       cap: "`main` is about to call `next_count(1)`. Its frame already has room for `first` and `second`, but nothing has been stored in them yet.",
     },
     {
-      pc: 4,
-      sp: ["next_count", 0xffd8],
-      frames: [MAINC("?", "?", "caller"), frame("next_count(1)", "active", [[0xffd8, "return to: 0x1179"]])],
-      cap: "The call stores the return address 0x1179 at 0xffd8 and jumps to `next_count`. 0x1179 is still partway through line 13: when `next_count` returns, its result still has to be stored in `first`.",
-    },
-    {
       pc: 5,
       sp: ["next_count", 0xffc8],
       frames: [MAINC("?", "?", "caller"), NEXT(0x1179, "active", "not set yet")],
-      cap: "`next_count` moves SP down two slots, to 0xffc8, to make room for `step` and `count`. `main` handed over the 1 in a register, and `next_count` copied it into its own slot, `step`. A parameter is a local variable that starts out holding a copy of the argument. Line 5 hasn't run yet.",
+      cap: "The call stores the return address 0x1179 at 0xffd8, and next_count's `{` moves SP down two more slots, to 0xffc8, for `step` and `count`. `main` handed over the 1 in a register, and `next_count` copied it into `step`: a parameter is a local variable that starts out holding a copy of the argument. Line 5 hasn't run yet.",
     },
     {
       pc: 7,

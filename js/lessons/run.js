@@ -23,16 +23,10 @@ gdb ./byte_array`,
       cap: "The program is a file on disk. Launching it creates a process, p1, with its own working data. The OS loads the stored program, and the CPU starts in the C library's startup code, not in `main`. Startup's own frames sit above 0x10000; everything below is free.",
     },
     {
-      pc: 2,
-      sp: ["main", 0xfff8],
-      frames: [frame("main", "active", [[0xfff8, START]])],
-      cap: "Startup code calls `main`. The call stores the return address at 0xfff8, so `main` knows where to go back to when it's done, and SP moves down to that slot. The PC jumps to main's first instruction.",
-    },
-    {
       pc: 3,
       sp: ["main", 0xfff0],
       frames: [RUN_MAIN("not set yet", "active")],
-      cap: "main's `{` moves SP down one more slot, to 0xfff0, to make room for `bytes`. These two slots are main's frame: where to return to, plus main's local variables. The frame lasts until `main` returns. Line 3 hasn't run yet, so `bytes` has no values.",
+      cap: "Startup code calls `main`. The call stores the return address at 0xfff8, and main's `{` moves SP down one more slot, to 0xfff0, to make room for `bytes`. These two slots are main's frame: where to return to, plus main's local variables. The whole frame exists before any line of `main` runs, and it lasts until `main` returns. Line 3 hasn't run yet, so `bytes` has no values.",
     },
     {
       pc: 4,
